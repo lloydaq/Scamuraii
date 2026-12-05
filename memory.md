@@ -91,6 +91,12 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - `chatJson` options: `maxTokens`, and `fastest` (OpenRouter `provider: {sort: "latency"}`), used for talk turns.
 - Vercel Hobby keeps runtime logs for 1 hour only (`since` must be under 60m).
 
+## Conversation rules (Phase H)
+- One shared prompt body `drillRules()` in `lib/voice.ts` for both the live agent (`systemPrompt`, tools) and talk mode (`talkPrompt`, JSON `{say, slip{tactic, quote, major}, end}`). Change the conversation there, once.
+- The user asked for the caller to extract personal info. Decided: the caller fishes with safe questions only and treats "yes, I will share it" as the slip; it never asks for real OTP, PIN, Aadhaar, PAN, card or account numbers (a voice agent cannot cut in before a parent finishes saying a number, and it would end up in transcripts and recordings). This is also the brief's own non-negotiable rule.
+- Lesson: never cap output tokens tightly for Indic languages; Kannada and Hindi use many more tokens per word.
+- `finishDrill` closes and scores at once and writes the report with `after()`; it must be called inside a request.
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

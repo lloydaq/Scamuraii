@@ -62,6 +62,17 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Talk mode fetches the practice notice and the opening line's voices at the same time. Caller replies are capped (350 tokens) and routed to OpenRouter's lowest-latency provider (measured about 1.4 s against 1.6 s on a short reply). A full caller turn is still about 3 s of model time plus about 1 s of voice.
 - [ ] The real live call (Hey Koala, streaming) is the fastest path; it needs `TOOL_SECRET` on Vercel and a test on the public site.
 
+## Phase H: Longer, realistic calls with a proper ending (branch feat/longer-calls)
+- [x] Fixed a bug from Phase G: the 350-token cap cut Kannada and Hindi replies mid-JSON ("Unexpected end of JSON input" on the live site), so talk mode errored and ended the call. Now 1200 tokens, one automatic retry, and if a reply still fails the caller says "Sorry, the line is not clear, could you say that again?" instead of ending.
+- [x] Longer escalating call (about 6 to 10 caller turns): authority, then fishing with safe questions only (bank or branch city, UPI or net banking, anyone at home, family names, an SMS just now, going to the bank or ATM, keeping it confidential), then pressure, then the big ask. Minor slips (answering a fishing question, agreeing to stay on or keep it secret) are recorded live and the caller keeps going; a major slip (agreeing to pay, install, open a link, go to an ATM, share any code, or starting to say a number) or a third slip switches to coaching at once.
+- [x] Safety kept: the caller never asks for an actual OTP, PIN, password, CVV, card, account, Aadhaar or PAN number, date of birth, full address or exact savings; it asks whether they WILL do something and the "yes" is the slip. Any digits that reach a stored slip are replaced with "[number removed]" (`lib/redact.ts`).
+- [x] Proper ending: coaching recaps what they agreed to, has them say the safe line once, then a warm goodbye; coaching is capped at 3 turns and the server forces a wrap-up after 14 caller turns. Talk mode says a goodbye even when it runs out of turns.
+- [x] End screen on the parent's phone (`components/call-result.tsx`, `GET /api/drill/result`): how it went and tips in their language (standard tips if the AI tips take over 15 s).
+- [x] Faster feedback: closing a drill is instant and the AI report is written in the background (`after()`), so the child's page shows the call as done at once and the tips about 7 s later. The voice tools reply immediately, so the agent no longer waits on the report.
+- [x] Live call: snappier turn-taking (silence 0.5 s, endpointing 0.25 to 1.2 s), calls up to 9 minutes, slip tool has a minor or major severity. If the live agent ends without calling `end_drill`, the phone closes the drill itself.
+- [x] Tested end to end in English and one Kannada turn (throwaway users, deleted).
+- [ ] Talk-mode replies still take about 3 to 5 s each (model time). The live Hey Koala call is the fast path, and the live site's logs show calls are still falling back to talk mode, so `TOOL_SECRET` is most likely still missing on Vercel.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

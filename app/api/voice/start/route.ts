@@ -62,7 +62,7 @@ export async function POST(request: Request) {
         webhookUrl: `${appUrl(request)}/api/voice/config`,
         metadata: { drillId: drill.id, sig: signDrill(drill.id) },
       });
-      return Response.json({ drillId: drill.id, token: call.token });
+      return Response.json({ drillId: drill.id, token: call.token, language: elder.language });
     } catch (e) {
       await db.from("drills").delete().eq("id", drill.id); // do not leave a drill that never started
       throw e;
