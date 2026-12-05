@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { actionPlan } from "@/lib/action-plan";
+import { rememberFamily } from "@/lib/saved-logins";
 import { SCAM_LABEL, TACTIC_LABEL, type Belt, type Counts, type Report } from "@/lib/stats";
 import type { Difficulty, Language, ScamType, Tactic } from "@/lib/scenario";
 import { TACTICS } from "@/lib/scenario";
@@ -271,6 +272,7 @@ export function FamilyDashboard({ token }: { token: string }) {
       if (res.status === 429) return; // skip a beat; the next refresh will catch up
       if (!res.ok) throw new Error();
       setParents((await res.json()).parents);
+      rememberFamily(token); // the login page offers this dashboard next time
       setError("");
     } catch {
       setError("Could not refresh just now. Retrying…");
