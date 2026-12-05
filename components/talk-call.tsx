@@ -50,9 +50,9 @@ function recognitionCtor(): RecognitionCtor | null {
 const post = (path: string, body: object) =>
   fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-type Props = { invite: string; scamType: ScamType; difficulty: Difficulty; onExit: () => void };
+type Props = { invite: string; scamType: ScamType; difficulty: Difficulty; onExit: () => void; callId?: string };
 
-export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
+export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props) {
   const [phase, setPhase] = useState<CallPhase>("connecting");
   const [activity, setActivity] = useState<Activity>(null);
   const [error, setError] = useState("");
@@ -154,7 +154,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
 
     async function run() {
       try {
-        const res = await post("/api/talk/start", { invite, scamType, difficulty });
+        const res = await post("/api/talk/start", { invite, scamType, difficulty, callId });
         if (res.status === 429) throw new Error("Too many calls just now. Please wait a few minutes and try again.");
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? "The call could not be started. Please try again.");
@@ -229,7 +229,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
       audioRef.current?.pause();
       recRef.current?.abort();
     };
-  }, [invite, scamType, difficulty]);
+  }, [invite, scamType, difficulty, callId]);
 
   function hangUp() {
     stopRef.current = true;

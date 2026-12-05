@@ -34,6 +34,7 @@ export async function finishDrill(drill: DrillRow, input: Result): Promise<{ sco
     .select("id");
   if (error) throw error;
   if (!closed?.length) return { score };
+  if (drill.call_id) await db.from("calls").update({ status: "done" }).eq("id", drill.call_id);
 
   // Everything this parent has done so far, so the advice can spot patterns.
   const { data: allDrills } = await db.from("drills").select("*").eq("elder_id", drill.elder_id);

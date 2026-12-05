@@ -359,6 +359,7 @@ export function DrillRunner({ invite }: { invite?: string }) {
         invite={invite}
         scamType={scamType}
         difficulty={difficulty}
+        autoAccept
         onExit={() => {
           setVoice(false);
           setConsent(false); // ask for consent again before every call

@@ -107,9 +107,9 @@ export function LoginPanel() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 pb-16">
       <div>
-        <h1 className="text-4xl font-semibold text-primary">Log in</h1>
+        <h2 className="text-3xl font-semibold text-primary">Or use a private link</h2>
         <p className="mt-2 max-w-[56ch] text-muted-foreground">
-          There are no passwords to remember. Your private link is your key, and this device remembers it for next time.
+          No account? A private link from your family works too. This device remembers it for next time.
         </p>
       </div>
 

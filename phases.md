@@ -46,6 +46,16 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Phone-style call screen (`components/call-screen.tsx`) for both the live call and talk mode: full screen, "Practice call · not a real call" badge always visible, incoming call with Accept and Decline (live call), "Unknown number" with a timer, live captions, round Mute and Speaker buttons and a big red Hang up. Speaker switches between full and quieter volume (browsers cannot route to the earpiece). Checked in a browser: incoming screen and the failure screen with the talk-mode fallback.
 - [ ] Not yet seen: the in-call screen during a real call, on a phone.
 
+## Phase F: Accounts (child logs in, sends calls; parent's phone linked once)
+- [x] Supabase Auth. Child: email and password (`/login`). Parent: one-time phone link `/link/<invite>` with their own consent; the phone keeps an anonymous Supabase session, so no password.
+- [x] Child home `/home`: add parents (alias, language, consent), QR code and link to connect each parent's phone, send a practice call (choose parent, scam type, level; suggested next level shown; consent tick each time), and see every call's status and feedback (slips with times, pass or not, score, hang-up time, tips for the family, tips the parent heard), weak spot and belt.
+- [x] Parent phone `/parent`: waits quietly and rings (incoming call screen) only when the family sends a call. The parent cannot change the scam type or level (the server takes them from the call). Decline is recorded and shown to the child.
+- [x] Server: `lib/auth.ts` checks the Supabase token on every new route; tables stay locked (no browser database access). Routes: `GET /api/me`, `POST /api/me/parents`, `POST /api/me/calls`, `POST /api/parent/link`, `GET /api/parent/me`, `POST /api/parent/calls/[id]/decline`. Voice and talk start take an optional `callId`.
+- [x] Tested end to end with real tokens (22 checks): consent required everywhere, a stranger cannot send a call to someone else's parent, the parent only sees the child's call, the server keeps the child's scam type even if the phone asks for another, feedback reaches the child, decline shows up, a finished call cannot be taken again. Test users and data deleted.
+- [ ] Supabase settings (the user): turn on "Allow anonymous sign-ins" and turn off "Confirm email" (Authentication > Sign In / Providers). Locally add `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) to `.env.local`; Vercel already has it from the Supabase integration.
+- [ ] Not yet seen in a browser: logging in, the child home with data, linking a phone, a call ringing on the parent page.
+- [ ] Later: email notification to the child when a call finishes; cancel a waiting call.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

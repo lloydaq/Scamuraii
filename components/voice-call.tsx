@@ -13,6 +13,12 @@ type Props = {
   onExit: () => void;
   /** Offered when the live call cannot start, so the parent can still practise by talking in the browser. */
   onFallback: () => void;
+  /** A call the family sent; it fixes the scam type and level on the server. */
+  callId?: string;
+  /** Declining an incoming call. Defaults to simply leaving. */
+  onDecline?: () => void;
+  /** The parent already answered a ringing screen, so connect straight away instead of asking again. */
+  autoAccept?: boolean;
 };
 
 type Agent = "listening" | "thinking" | "speaking" | null;
@@ -26,8 +32,8 @@ const ACTIVITY: Record<Exclude<Agent, null>, string> = {
 };
 
 /** A live practice call with the Hey Koala voice agent, shown like a real phone call. */
-export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback }: Props) {
-  const [phase, setPhase] = useState<CallPhase>("incoming");
+export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, callId, onDecline, autoAccept }: Props) {
+  const [phase, setPhase] = useState<CallPhase>(autoAccept ? "connecting" : "incoming");
   const [agent, setAgent] = useState<Agent>(null);
   const [error, setError] = useState("");
   const [captions, setCaptions] = useState<CallCaption[]>([]);
@@ -58,6 +64,16 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback }: 
     };
   }, []);
 
+  // Answered on the ringing screen already: connect once, a tick after mounting.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoAccept || autoStarted.current) return;
+    autoStarted.current = true;
+    const t = setTimeout(accept, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- connect once, on mount
+  }, [autoAccept]);
+
   useEffect(() => {
     if (phase !== "live") return;
     const id = setInterval(() => setElapsed(Math.round((nowMs() - startedRef.current) / 1000)), 1000);
@@ -77,7 +93,7 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback }: 
       const res = await fetch("/api/voice/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invite, scamType, difficulty }),
+        body: JSON.stringify({ invite, scamType, difficulty, callId }),
       });
       if (res.status === 429) throw new Error("Too many calls just now. Please wait a few minutes and try again.");
       const data = await res.json().catch(() => ({}));
@@ -187,7 +203,7 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback }: 
       onToggleSpeaker={toggleSpeaker}
       onHangUp={hangUp}
       onAccept={accept}
-      onDecline={onExit}
+      onDecline={onDecline ?? onExit}
       error={error}
       footer={
         phase === "ended" ? (
