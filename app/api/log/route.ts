@@ -1,8 +1,13 @@
-import { createClient } from "@supabase/supabase-js";
+import { rateLimit } from "@/lib/rate-limit";
 import { DIFFICULTIES, LANGUAGES, SCAM_TYPES } from "@/lib/scenario";
+import { admin } from "@/lib/supabase";
 
-// Logs only drill metadata. No audio, transcript, reply text or anything that identifies a person.
+// Anonymous practice calls (no family invite) log only metadata. No audio, transcript, reply text
+// or anything that identifies a person.
 export async function POST(request: Request) {
+  const limited = rateLimit(request, "log", 40);
+  if (limited) return limited;
+
   const b = (await request.json().catch(() => null)) ?? {};
 
   if (
@@ -18,15 +23,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid input" }, { status: 400 });
   }
 
-  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/^["']|["']$/g, "");
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim().replace(/^["']|["']$/g, "");
-  if (!rawUrl || !key) return Response.json({ error: "Logging is not configured" }, { status: 503 });
-  // Use only the origin so a pasted trailing slash or "/rest/v1" path cannot break the client.
-  const url = new URL(rawUrl).origin;
-
-  const { error } = await createClient(url, key, { auth: { persistSession: false } })
-    .from("drill_logs")
-    .insert({
+  try {
+    const { error } = await admin().from("drill_logs").insert({
       scam_type: b.scamType,
       language: b.language,
       difficulty: b.difficulty,
@@ -34,10 +32,10 @@ export async function POST(request: Request) {
       steps_taken: b.stepsTaken,
       stopped_early: b.stoppedEarly,
     });
-
-  if (error) {
-    console.error(error.message);
+    if (error) throw error;
+    return Response.json({ ok: true });
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
     return Response.json({ error: "Could not log drill" }, { status: 502 });
   }
-  return Response.json({ ok: true });
 }

@@ -13,16 +13,27 @@ Consented, realistic scam-call drills for India's elderly in Kannada, Hindi and 
 
 ## How it works
 
-1. `POST /api/scenario` takes a scam type, language and difficulty and returns a fictional script as JSON: caller lines, reply choices with the caller's reaction to each, and the red flags being tested.
-2. `/drill` plays the script. Each caller line is turned into speech by `POST /api/tts`, which calls Hey Koala. The user taps a reply, hears the caller's reaction, and a safe reply ends the call.
-3. When the call ends, the coaching screen shows the user's answers, each red flag with the safe response, and a reminder never to share secret codes. It is in the same language as the drill.
+**For a family**
+1. A family member opens `/family`, adds one or two parents (a short alias such as "Appa" and a language) and confirms the parents have agreed. They get a private dashboard link `/family/<token>` and one practice link per parent, with a QR code.
+2. The parent opens their link `/join/<invite>` on their phone, sees a greeting, their belt level and a suggested scenario, and agrees again before the call. The call is clearly marked as practice and can be stopped at any time.
+3. During the call, each risky reply is a **slip**. It appears on the family dashboard within a few seconds, with the time into the call and the pressure tactic (authority, fear, secrecy, urgency, payment, links). The dashboard shows drills done, hang-up time and trend, the weak-spot tactic, the belt (White, Orange, Green, Black), a suggested harder next drill, and an AI report with tips for the family and for the parent.
+
+**For anyone** `/drill` is a one-off practice call with no family link. It only logs anonymous metadata.
+
+**Under the hood**
+- `POST /api/scenario` writes a fictional script as JSON: caller steps (each tagged with a pressure tactic), reply choices with the caller's reaction, and red flags. Scenarios: digital arrest, KYC update, parcel fee, relative in trouble.
+- `POST /api/tts` turns each caller line into speech through Hey Koala.
+- `POST /api/family`, `GET /api/family/[token]`, `GET /api/join/[invite]` and `POST /api/drill` (start, slip, finish) store and serve the family data. Secret tokens in the links are the only credentials; every query is scoped to the token's family or parent.
+- Finishing a drill scores it, and the model writes the tips (rule-based tips are the fallback).
 
 ## Stack
 
 - Next.js 16 (App Router), TypeScript, Tailwind, shadcn/ui.
 - LLM: Claude models (default Haiku 5.5) through the OpenRouter OpenAI-compatible API, which serves them from AWS Bedrock.
+- Design: calm indigo-on-mist palette with a brush-drawn ensō, Atkinson Hyperlegible Next for readability, large tap targets, and `lang`-tagged Hindi and Kannada text.
+- Abuse protection: `lib/rate-limit.ts` limits each API route per client (best effort, in memory per server instance).
 - Voice: Hey Koala text-to-speech (Sarvam `bulbul:v3`). All Hey Koala calls are in `lib/heykoala.ts`.
-- Logging: Supabase stores one metadata row per finished drill (scam type, language, difficulty, whether it ended safely, steps taken, stopped early). No audio, transcript or personal data.
+- Data: Supabase (see `supabase/schema.sql`). Families, parents (alias only), drills and slips for family drills; one anonymous metadata row per solo practice call. Row-level security is on with no policies, so only the server key can read or write. No audio, no phone numbers.
 - The LiveKit packages are installed but not used yet.
 
 ## Setup
@@ -46,21 +57,8 @@ Set these in `.env.local`. It is gitignored: never commit it and never share the
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL (for drill logging) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key, used only on the server to insert log rows |
 
-Logging needs a `drill_logs` table. Without the Supabase variables the drill still works and logging is skipped. The table is defined by the migration below:
+The tables are defined in `supabase/schema.sql`; run it in the Supabase SQL editor to create them. Without the Supabase variables, solo practice calls still work and logging is skipped, but family features need them.
 
-```sql
-create table public.drill_logs (
-  id uuid primary key default gen_random_uuid(),
-  created_at timestamptz not null default now(),
-  scam_type text not null check (scam_type in ('kyc','parcel','relative')),
-  language text not null check (language in ('en','hi','kn')),
-  difficulty text not null check (difficulty in ('easy','medium','hard')),
-  ended_safely boolean not null,
-  steps_taken int not null check (steps_taken between 0 and 10),
-  stopped_early boolean not null
-);
-alter table public.drill_logs enable row level security;
-```
 
 Restart `npm run dev` after changing `.env.local`.
 

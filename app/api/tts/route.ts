@@ -1,9 +1,13 @@
 import { synthesize } from "@/lib/heykoala";
+import { rateLimit } from "@/lib/rate-limit";
 import { LANGUAGES, type Language } from "@/lib/scenario";
 
 const MAX_CHARS = 600;
 
 export async function POST(request: Request) {
+  const limited = rateLimit(request, "tts", 200);
+  if (limited) return limited;
+
   const { text, language } = (await request.json().catch(() => null)) ?? {};
 
   if (

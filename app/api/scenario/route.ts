@@ -7,8 +7,12 @@ import {
   type Language,
   type ScamType,
 } from "@/lib/scenario";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
+  const limited = rateLimit(request, "scenario", 20);
+  if (limited) return limited;
+
   const { scamType, language, difficulty } = (await request.json().catch(() => null)) ?? {};
 
   if (

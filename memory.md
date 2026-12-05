@@ -5,6 +5,17 @@ Facts and decisions for anyone (human or AI agent) picking this project up. No s
 ## What it is
 Consented, realistic fire drills for scam calls, for elderly users in India. The user opts in, a drill caller plays a scam-style script in Kannada, Hindi or English, then the user gets coaching on what to notice and what to do. Built by team Monolith for ForgeX 2026. See `phases.md` for progress.
 
+## Source of truth: the idea brief
+`C:\Users\Lloyd\Downloads\Scamuraii_Idea_Brief.pdf` (25 November 2026, 11 pages, ForgeX 2026 by Pace Wisdom). Where it disagrees with what was built first, the brief wins. Key points:
+- Pitch: families give parents a consented, realistic practice call; the AI stops the moment the parent gives in, coaches them, and the family sees a report. Banks, NBFCs and insurers are the main paying customer (about 15 to 25 rupees per enrolled senior per month, an estimate); families are the entry point (99 rupees a month); companies and senior associations follow. Month-1 pilot: 50 seniors in Mangaluru. Success metric: share of seniors who hang up correctly by drill 3, and the drop in hang-up time.
+- Flow: family signs up (parent's name, language, scam type, consent), the script is written fresh, the parent joins by link or QR, the AI plays the scammer, coaches on a slip, then the family report (score, hang-up time, weak spot, tips, harder next drill).
+- Scenarios: digital arrest, KYC expiry, courier parcel, family emergency. Digital arrest is not built yet.
+- Features: Core = realistic drills, instant coaching, live family dashboard, belt levels (White, Orange, Green, Black). Must = hang-up timer, weak-spot profile (authority, fear, secrecy, urgency), practise the right words. Should = family code word. Stretch = "Was that a scam?" helpline, drill from today's news. Later = real phone drills, bank-triggered drills.
+- Intended tech: Hey Koala `POST /webCall` (LiveKit) with the agent's config fetched from our webhook (`/api/voice/config`); mid-call tools `log_red_flag` and `end_drill`; call-end webhook (`/api/voice/events`); Claude on Bedrock as brain (Haiku live, Sonnet for scripts and reports); Sarvam for Kannada, Hindi and voice; Supabase Realtime for the live dashboard; Vercel Mumbai. Tables: families, elders, scenarios, drills, red_flags (plus alerts).
+- Hackathon rules: Hey Koala and AWS Bedrock are required. Our Bedrock access is the organisers' OpenRouter key, which they say is served from Bedrock. Demo is 6 December, 20 minutes: sign up a parent, a judge takes the drill live with slips on screen, coaching, report, then a second drill that passes. Fallback: phone hotspot plus a recorded video.
+- Safety in the brief: consent in advance and stop any time; fictional agencies only (for example "Central Cyber Bureau"), never CBI, RBI or a real bank; never ask for or let anyone read out a real OTP, PIN, Aadhaar, PAN or account number; never imitate anyone's voice; end the drill with reassurance if the parent sounds distressed.
+- What is built today is a turn-based tap-to-reply drill, not the live voice agent. It is the demo fallback and the data source for the family dashboard (each risky reply is a slip).
+
 ## Stack and decisions
 - Next.js 16.4.6 (App Router, TypeScript), Tailwind 4, shadcn/ui. This Next.js has breaking changes: read the relevant guide in `node_modules/next/dist/docs/` before writing code (see `AGENTS.md`). Route handler `params` is a Promise.
 - LLM: OpenRouter's OpenAI-compatible API at `https://openrouter.ai/api/v1`, not AWS Bedrock directly. Default model `anthropic/claude-haiku-5.5`, overridable with `OPENROUTER_MODEL`. `anthropic/claude-sonnet-5.5` also exists. The team key has a shared $50 budget and stops working on 6 December 2026, 11:59 PM IST. Haiku is the cheapest.
@@ -29,10 +40,26 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Credits: each drill costs one Haiku call plus about 7 to 9 short voice clips. Avoid unnecessary test calls (shared $50 budget).
 - Dev servers: do not run `npm run build` while `npm run dev` is running (it corrupts `.next` and Turbopack panics). Stop dev, build, delete `.next`, restart dev.
 - Supabase logging is live: project `supabase-aqua-blanket` (ref `wjoiyjjrxxnyzkcvfgga`, ap-south-1), table `public.drill_logs` with RLS on and no policies. `app/api/log/route.ts` inserts with `SUPABASE_SERVICE_ROLE_KEY` (server only). The route uses only the origin of `NEXT_PUBLIC_SUPABASE_URL`, because a URL with a trailing path made the client fail with "Invalid path specified in request URL".
-- Work is uncommitted on branch `main`; nothing has been committed or pushed yet.
+- Deployed: Vercel project `scamuraii` (team `lloyd25dsouza-5754`), production from `main`, public at `https://scamuraii.vercel.app`. All env vars are set on Vercel (Supabase ones come from the Vercel-Supabase integration). Env vars only apply after a redeploy. The redesign and rate limit are in the working tree but not yet committed or deployed. The demo fallback (Phase 7) is planned in `phases.md`, not built. The OpenRouter key expires 6 December 2026, 11:59 PM IST, so the live demo needs the fallback.
+- The MVP is committed (`24afef0`) and pushed on branch `feat/scam-drill-mvp` of `lloydaq/Scamuraii`. The user opened the pull request into `main` by hand because the GitHub CLI is not installed here; its merge status was not verified.
 - `@aws-sdk/client-bedrock-runtime` is kept in `package.json` and unused. The user said Bedrock must be used; open question is whether that means direct SDK calls (needs AWS credentials we do not have) or just the OpenRouter-to-Bedrock route we already use.
 - `npx tsc --noEmit` reports `LayoutProps` not found in `app/layout.tsx`. This comes from the Next-generated global type; `npm run build` is clean, so it is not a real failure.
 - `README.md` is written and matches the app. `docs/README.md` still holds only the old Hey Koala PDF line.
+
+## Family product (built)
+- Flow: `/family` sign-up (alias and language per parent, attestation) -> secret dashboard link `/family/<token>` plus per-parent `/join/<invite>` links with QR. Tokens are 32 hex characters generated server-side; they are the only credentials (a known shortcut instead of accounts). Every query is scoped to the token's family or parent.
+- API: `POST /api/family`, `GET /api/family/[token]`, `GET /api/join/[invite]`, `POST /api/drill` {type: start | slip | finish}. Logic in `lib/stats.ts` (score, belt, weak spot, rule tips), `lib/dashboard.ts` (summaries), `lib/report.ts` (model tips with fallback), `lib/supabase.ts` (server-only admin client).
+- Tables are in `supabase/schema.sql`. Dashboard polls every 3 seconds; limit is 600 requests per 10 minutes per client.
+- Slips store the parent's tapped reply text (generated options, never typed by the parent) with the tactic and seconds into the call. Hang-up time is seconds from the first caller line to the first safe reply.
+- Scenarios now carry `tactic` per step and per red flag. Digital arrest is the fourth scenario.
+- Gotcha: the Supabase connector asks for confirmation on `delete` statements; the prompt can time out after 10 minutes, so just call again.
+
+## Design notes
+- Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
+- Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.
+- The ensō is `components/enso.tsx` (a tapered filled shape revealed by an SVG mask). Setup choices use `components/option-group.tsx` (native radios). Chrome text is English; the dialogue, reply prompt and coaching are in the drill's language.
+- Rate limit is `lib/rate-limit.ts`, applied at the top of each API route. Limits: scenario 20, tts 200, log 40 per 10 minutes per client IP, in memory per instance (best effort on Vercel). In local dev every request shares the IP "unknown", so heavy testing can hit 429; restart the dev server to clear it.
+- Browser automation quirk: clicking the consent checkbox by element ref does not register; clicking its coordinates does.
 
 ## Gotchas learned
 - A dev server left running keeps its port and its old environment. After changing `.env.local`, restart the server. Stop only the specific process holding the port, not every Node process.

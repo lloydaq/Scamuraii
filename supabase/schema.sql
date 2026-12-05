@@ -1,0 +1,69 @@
+-- Scamuraii database schema. Applied to the Supabase project as two migrations
+-- (create_drill_logs, families_elders_drills_slips). Run this in the SQL editor to recreate it.
+-- Row-level security is on for every table with no policies, so the public API keys can read and
+-- write nothing. Only the server, using the secret key, touches these tables.
+
+-- Anonymous practice calls (no family invite): metadata only.
+create table public.drill_logs (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  scam_type text not null check (scam_type in ('kyc','parcel','relative','arrest')),
+  language text not null check (language in ('en','hi','kn')),
+  difficulty text not null check (difficulty in ('easy','medium','hard')),
+  ended_safely boolean not null,
+  steps_taken int not null check (steps_taken between 0 and 10),
+  stopped_early boolean not null
+);
+
+-- A family signs up and gets a secret dashboard token. The family attests the parents agreed.
+create table public.families (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  dashboard_token text not null unique,
+  consent_attested_at timestamptz not null default now()
+);
+
+-- A parent is identified by an alias only (for example 'Appa'). No phone number, no real name required.
+create table public.elders (
+  id uuid primary key default gen_random_uuid(),
+  family_id uuid not null references public.families(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  alias text not null check (char_length(alias) between 1 and 30),
+  language text not null check (language in ('en','hi','kn')),
+  invite_token text not null unique
+);
+create index elders_family_id_idx on public.elders (family_id);
+
+create table public.drills (
+  id uuid primary key default gen_random_uuid(),
+  elder_id uuid not null references public.elders(id) on delete cascade,
+  started_at timestamptz not null default now(),
+  ended_at timestamptz,
+  scam_type text not null check (scam_type in ('kyc','parcel','relative','arrest')),
+  language text not null check (language in ('en','hi','kn')),
+  difficulty text not null check (difficulty in ('easy','medium','hard')),
+  ended_safely boolean,
+  stopped_early boolean,
+  hangup_seconds int check (hangup_seconds is null or hangup_seconds >= 0),
+  score int check (score is null or score between 0 and 100),
+  report jsonb
+);
+create index drills_elder_id_idx on public.drills (elder_id);
+
+-- One row each time the parent chose a risky reply, with the pressure tactic that was working.
+create table public.slips (
+  id uuid primary key default gen_random_uuid(),
+  drill_id uuid not null references public.drills(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  step_index int not null check (step_index between 0 and 10),
+  tactic text not null check (tactic in ('authority','fear','secrecy','urgency','payment','link')),
+  seconds_into_call int not null check (seconds_into_call >= 0),
+  reply_text text not null check (char_length(reply_text) <= 300)
+);
+create index slips_drill_id_idx on public.slips (drill_id);
+
+alter table public.drill_logs enable row level security;
+alter table public.families enable row level security;
+alter table public.elders enable row level security;
+alter table public.drills enable row level security;
+alter table public.slips enable row level security;
