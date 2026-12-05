@@ -12,6 +12,7 @@
   --font-heading: var(--font-display), var(--font-deva), var(--font-knda), Georgia, serif;
   --color-safe: var(--safe);
   --color-risk: var(--risk);
+  --color-lantern: var(--lantern);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -52,6 +53,7 @@
 
 /* Palette: mist paper, ink, indigo (primary), pine (safe), madder (risky). No neon, no pure black. */
 :root {
+  --lantern: #a8742a;
   --background: #eef0ee;
   --foreground: #1f2430;
   --card: #fafbfa;
@@ -88,38 +90,42 @@
   --sidebar-ring: #2e3f72;
 }
 
+/* Lantern dusk: deep indigo-ink, warm paper text, one soft amber accent. No neon, no pure black. */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #141824;
+  --foreground: #e8e4d8;
+  --card: #1c2232;
+  --card-foreground: #e8e4d8;
+  --popover: #1c2232;
+  --popover-foreground: #e8e4d8;
+  --primary: #a9b8ea;
+  --primary-foreground: #141824;
+  --secondary: #262d41;
+  --secondary-foreground: #e8e4d8;
+  --muted: #262d41;
+  --muted-foreground: #aeb2bd;
+  --accent: #262d41;
+  --accent-foreground: #e8e4d8;
+  --destructive: #e0907f;
+  --safe: #86bfa3;
+  --risk: #e0907f;
+  --lantern: #d9a35b;
+  --border: #343c52;
+  --input: #343c52;
+  --ring: #a9b8ea;
+  --chart-1: #a9b8ea;
+  --chart-2: #86bfa3;
+  --chart-3: #e0907f;
+  --chart-4: #d9a35b;
+  --chart-5: #343c52;
+  --sidebar: #1c2232;
+  --sidebar-foreground: #e8e4d8;
+  --sidebar-primary: #a9b8ea;
+  --sidebar-primary-foreground: #141824;
+  --sidebar-accent: #262d41;
+  --sidebar-accent-foreground: #e8e4d8;
+  --sidebar-border: #343c52;
+  --sidebar-ring: #a9b8ea;
 }
 
 @layer base {
@@ -132,6 +138,34 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Washi paper: a faint fibre texture over the page background. */
+body {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Hanko: a slightly tilted seal stamp used for belts and results. */
+.hanko {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid currentColor;
+  border-radius: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  transform: rotate(-3deg);
+  box-shadow: inset 0 0 0 2px var(--background), inset 0 0 0 3px currentColor;
+}
+
+/* A single ink-brush divider instead of a hard rule. */
+.brush-rule {
+  height: 6px;
+  border: 0;
+  background: currentColor;
+  opacity: 0.35;
+  clip-path: polygon(0 55%, 8% 20%, 30% 45%, 55% 15%, 80% 50%, 100% 30%, 100% 70%, 78% 85%, 50% 60%, 25% 90%, 6% 75%);
 }
 
 /* Headings use the serif display face. */

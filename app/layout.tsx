@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Atkinson_Hyperlegible_Next, Literata, Noto_Sans_Devanagari, Noto_Sans_Kannada } from "next/font/google";
+import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 // Body: Atkinson Hyperlegible Next, designed for low-vision readers. Headings: Literata.
@@ -18,9 +19,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${body.variable} ${display.variable} ${deva.variable} ${knda.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col text-[1.125rem] leading-relaxed">{children}</body>
+      <body className="min-h-full flex flex-col text-[1.125rem] leading-relaxed"><ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          {children}
+        </ThemeProvider>
+      </body>
     </html>
   );
 }
