@@ -56,6 +56,12 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [ ] Not yet seen in a browser: logging in, the child home with data, linking a phone, a call ringing on the parent page.
 - [ ] Later: email notification to the child when a call finishes; cancel a waiting call.
 
+## Phase G: Faster calls (branch feat/faster-calls)
+- [x] The script is written in the background (`after()`) the moment the child sends a call, and saved on the call. Measured: send 0.5 s, script ready about 9 s later; answering then starts in 0.5 s instead of 5 to 10 s.
+- [x] If the live call cannot work (no `TOOL_SECRET`, or the site is on localhost so Hey Koala cannot reach the webhook), `/api/voice/start` answers at once with `fallback: true` and the phone goes straight to browser talk mode: 0.1 s instead of a 25 s wait. The connect timeout for a real live call is 15 s (was 25 s).
+- [x] Talk mode fetches the practice notice and the opening line's voices at the same time. Caller replies are capped (350 tokens) and routed to OpenRouter's lowest-latency provider (measured about 1.4 s against 1.6 s on a short reply). A full caller turn is still about 3 s of model time plus about 1 s of voice.
+- [ ] The real live call (Hey Koala, streaming) is the fastest path; it needs `TOOL_SECRET` on Vercel and a test on the public site.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

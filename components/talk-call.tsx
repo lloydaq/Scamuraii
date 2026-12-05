@@ -101,11 +101,11 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
       return URL.createObjectURL(await res.blob());
     }
 
-    /** Shows a caller line and plays it. */
-    async function say(text: string) {
+    /** Shows a caller line and plays it. `audio` is its voice if it was fetched in advance. */
+    async function say(text: string, audio?: Promise<string>) {
       addCaption("caller", text);
       setActivity("caller");
-      const url = await fetchAudio(text);
+      const url = await (audio ?? fetchAudio(text));
       if (stopRef.current) return URL.revokeObjectURL(url);
       await new Promise<void>((resolve, reject) => {
         const audio = new Audio(url);
@@ -168,7 +168,12 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
         const history: { who: "caller" | "parent"; text: string }[] = [
           { who: "caller", text: `${data.disclosure} ${data.opening}` },
         ];
-        await say(`${data.disclosure} ${data.opening}`);
+        // Fetch both voices at once: the opening line is ready the moment the notice ends.
+        const noticeAudio = fetchAudio(data.disclosure);
+        const openingAudio = fetchAudio(data.opening);
+        openingAudio.catch(() => {});
+        await say(data.disclosure, noticeAudio);
+        await say(data.opening, openingAudio);
 
         let silences = 0;
         for (let turn = 0; turn < MAX_TURNS && !stopRef.current; turn++) {

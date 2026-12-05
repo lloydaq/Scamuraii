@@ -25,7 +25,8 @@ export async function POST(request: Request) {
     // A call sent by the child fixes the scam type and level; otherwise the browser's choice is used.
     const call = await resolveCall(elder.id, b);
     if (!call) return bad("This practice call is no longer available.", 409);
-    const scenario = await generateScenario(call.scamType, elder.language as Language, call.difficulty);
+    // Use the script prepared when the child sent the call; only write one now if it is not ready yet.
+    const scenario = call.script ?? (await generateScenario(call.scamType, elder.language as Language, call.difficulty));
     const { data: drill, error } = await db
       .from("drills")
       .insert({

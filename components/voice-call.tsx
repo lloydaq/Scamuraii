@@ -23,7 +23,7 @@ type Props = {
 
 type Agent = "listening" | "thinking" | "speaking" | null;
 
-const CONNECT_TIMEOUT_MS = 25000;
+const CONNECT_TIMEOUT_MS = 15000;
 const nowMs = () => Date.now();
 const ACTIVITY: Record<Exclude<Agent, null>, string> = {
   speaking: "Caller speaking",
@@ -97,6 +97,7 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
       });
       if (res.status === 429) throw new Error("Too many calls just now. Please wait a few minutes and try again.");
       const data = await res.json().catch(() => ({}));
+      if (data.fallback) return onFallback(); // the live call cannot work here: talk in the browser straight away
       if (!res.ok) throw new Error(data.error ?? "The call could not be started.");
       if (unmountedRef.current || hungUpRef.current) return;
       drillIdRef.current = data.drillId;

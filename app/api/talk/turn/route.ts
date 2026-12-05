@@ -59,6 +59,7 @@ export async function POST(request: Request) {
         `Slips recorded so far: ${slipsSoFar}${slipsSoFar > 0 ? " (you are in PHASE 2, the coach)" : " (you are still in PHASE 1, the caller)"}.\n` +
         `The person just said: "${b.parentText.trim().slice(0, MAX_TEXT)}"\n` +
         `Write your next turn as JSON.`,
+      { maxTokens: 350, fastest: true }, // one turn of speech: short, and from the quickest provider
     )) as { say?: unknown; slip?: { tactic?: unknown; quote?: unknown } | null; end?: unknown };
 
     const say = typeof raw.say === "string" ? trimToSentence(raw.say.trim(), 560) : "";
