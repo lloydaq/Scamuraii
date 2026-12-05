@@ -28,6 +28,8 @@ type Props = {
   error?: string;
   /** Buttons shown once the call is over (or failed). */
   footer?: ReactNode;
+  /** Shown in place of the captions when the call is over: how it went and what to remember. */
+  summary?: ReactNode;
 };
 
 function RoundButton({
@@ -120,7 +122,8 @@ export function CallScreen(p: Props) {
       </div>
 
       <div className="mt-6 w-full max-w-md flex-1 overflow-y-auto">
-        {p.captions.length > 0 && (
+        {p.summary}
+        {!p.summary && p.captions.length > 0 && (
           <ul aria-live="polite" aria-label="Captions" className="flex flex-col gap-2">
             {p.captions.map((c) => (
               <li

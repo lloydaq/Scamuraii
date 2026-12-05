@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { HeyKoalaCall } from "@heykoalaai/client";
+import { CallResult } from "@/components/call-result";
 import { CallScreen, mmss, volumeFor, watchAudioVolume, type CallCaption, type CallPhase } from "@/components/call-screen";
 import { Button } from "@/components/ui/button";
-import type { Difficulty, ScamType } from "@/lib/scenario";
+import type { Difficulty, Language, ScamType } from "@/lib/scenario";
 
 type Props = {
   invite: string;
@@ -40,6 +41,8 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState(true);
   const [elapsed, setElapsed] = useState(0);
+  const [drillId, setDrillId] = useState<string | null>(null);
+  const [language, setLanguage] = useState<Language>("en");
 
   const callRef = useRef<HeyKoalaCall | null>(null);
   const offsRef = useRef<(() => void)[]>([]);
@@ -101,6 +104,8 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
       if (!res.ok) throw new Error(data.error ?? "The call could not be started.");
       if (unmountedRef.current || hungUpRef.current) return;
       drillIdRef.current = data.drillId;
+      setDrillId(data.drillId);
+      if (data.language) setLanguage(data.language);
 
       const { HeyKoalaCall } = await import("@heykoalaai/client");
       const call = new HeyKoalaCall();
@@ -115,6 +120,24 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
             setAgent(s);
             setPhase("live");
           } else if (s === "ended") {
+            if (!hungUpRef.current && drillIdRef.current) {
+              // The caller ended the call. Normally the agent already closed the drill; if not, close it here.
+              // A very short call counts as stopped early; otherwise the server checks for slips.
+              hungUpRef.current = true;
+              const seconds = startedRef.current ? Math.round((nowMs() - startedRef.current) / 1000) : 0;
+              fetch("/api/drill", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  invite,
+                  type: "finish",
+                  drillId: drillIdRef.current,
+                  endedSafely: seconds >= 30,
+                  stoppedEarly: seconds < 30,
+                  hangupSeconds: null,
+                }),
+              }).catch(() => {});
+            }
             setPhase("ended");
           }
         }),
@@ -206,10 +229,10 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
       onAccept={accept}
       onDecline={onDecline ?? onExit}
       error={error}
+      summary={phase === "ended" && drillId ? <CallResult invite={invite} drillId={drillId} language={language} /> : undefined}
       footer={
         phase === "ended" ? (
           <>
-            <p className="text-center text-white/80">Thank you for practising. Your family can see how it went.</p>
             <Button size="lg" className="h-14 rounded-xl bg-[#eef0ee] text-lg text-[#1f2430] hover:bg-white" onClick={onExit}>
               Done
             </Button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CallResult } from "@/components/call-result";
 import { CallScreen, mmss, volumeFor, type CallCaption, type CallPhase } from "@/components/call-screen";
 import { Button } from "@/components/ui/button";
 import type { Difficulty, Language, ScamType } from "@/lib/scenario";
@@ -35,7 +36,17 @@ const ACTIVITY: Record<Exclude<Activity, null>, string> = {
   you: "Listening to you",
   thinking: "…",
 };
-const MAX_TURNS = 14; // a hard stop so a drill can never run on forever
+const SAY_AGAIN: Record<Language, string> = {
+  en: "Sorry, the line is not clear. Could you say that again?",
+  hi: "माफ़ कीजिए, आवाज़ साफ़ नहीं आई। क्या आप फिर से कह सकते हैं?",
+  kn: "ಕ್ಷಮಿಸಿ, ಧ್ವನಿ ಸ್ಪಷ್ಟವಾಗಿಲ್ಲ. ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೀರಾ?",
+};
+const GOODBYE: Record<Language, string> = {
+  en: "This was a practice call from Scamuraii. Thank you for practising. Goodbye.",
+  hi: "यह Scamuraii की ओर से एक अभ्यास कॉल थी। अभ्यास करने के लिए धन्यवाद। नमस्ते।",
+  kn: "ಇದು Scamuraii ಯಿಂದ ಅಭ್ಯಾಸದ ಕರೆ ಆಗಿತ್ತು. ಅಭ್ಯಾಸ ಮಾಡಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು. ನಮಸ್ಕಾರ."
+};
+const MAX_TURNS = 20; // a hard stop so a drill can never run on forever
 const MAX_SILENCES = 2;
 const LISTEN_MS = 14000;
 
@@ -62,6 +73,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState(true);
   const [elapsed, setElapsed] = useState(0);
+  const [drillId, setDrillId] = useState<string | null>(null);
 
   const stopRef = useRef(false);
   const mutedRef = useRef(false);
@@ -159,6 +171,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? "The call could not be started. Please try again.");
         drillRef.current = data.drillId;
+        setDrillId(data.drillId);
         language = data.language;
         setLang(language);
         startedRef.current = nowMs();
@@ -176,6 +189,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
         await say(data.opening, openingAudio);
 
         let silences = 0;
+        let failures = 0;
         for (let turn = 0; turn < MAX_TURNS && !stopRef.current; turn++) {
           setActivity("you");
           const heard = await listen();
@@ -197,8 +211,16 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
           const reply = await post("/api/talk/turn", { invite, drillId: drillRef.current, history, parentText: heard });
           if (reply.status === 429) throw new Error("Too many calls just now. Please wait a few minutes and try again.");
           const out = await reply.json().catch(() => ({}));
-          if (!reply.ok) throw new Error(out.error ?? "The caller could not reply. Please try again.");
           if (stopRef.current) return;
+          if (!reply.ok || !out.say) {
+            // A hiccup must not end the call: ask them to repeat, like a real bad line.
+            failures++;
+            history.pop(); // forget the unanswered words; they will say them again
+            if (failures >= 3) break;
+            await say(SAY_AGAIN[language]);
+            continue;
+          }
+          failures = 0;
 
           history.push({ who: "caller", text: out.say });
           if (out.say) await say(out.say);
@@ -211,6 +233,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
         // Ran out of turns or the parent went quiet: close the drill as stopped early.
         if (!stopRef.current && !finishedRef.current && drillRef.current) {
           finishedRef.current = true;
+          await say(GOODBYE[language]).catch(() => {}); // always a proper goodbye, never a sudden stop
           post("/api/drill", {
             invite,
             type: "finish",
@@ -290,11 +313,9 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
       onToggleSpeaker={toggleSpeaker}
       onHangUp={hangUp}
       error={error}
+      summary={phase === "ended" && drillId ? <CallResult invite={invite} drillId={drillId} language={lang} /> : undefined}
       footer={
         <>
-          {phase === "ended" && (
-            <p className="text-center text-white/80">Thank you for practising. Your family can see how it went.</p>
-          )}
           <Button size="lg" className="h-14 rounded-xl bg-[#eef0ee] text-lg text-[#1f2430] hover:bg-white" onClick={onExit}>
             {phase === "ended" ? "Done" : "Go back"}
           </Button>

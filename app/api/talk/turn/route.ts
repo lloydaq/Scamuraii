@@ -1,5 +1,6 @@
 import type { DrillRow } from "@/lib/dashboard";
 import { finishDrill } from "@/lib/finish";
+import { redactNumbers } from "@/lib/redact";
 import { chatJson } from "@/lib/llm";
 import { rateLimit } from "@/lib/rate-limit";
 import { toTactic, type Language, type Scenario } from "@/lib/scenario";
@@ -12,6 +13,10 @@ const MAX_TEXT = 400;
 const bad = (message: string, status = 400) => Response.json({ error: message }, { status });
 
 type Turn = { who: "caller" | "parent"; text: string };
+type TurnReply = { say?: unknown; slip?: { tactic?: unknown; quote?: unknown; major?: unknown } | null; end?: unknown };
+
+const MAJOR_AFTER = 3; // a third slip of any kind counts as major, so the caller starts coaching
+const MAX_CALLER_TURNS = 14; // after this many caller turns, the caller must wrap up
 
 /** The voice endpoint takes at most 600 characters, so cut a long turn at the last full sentence. */
 function trimToSentence(text: string, max: number): string {
@@ -53,26 +58,46 @@ export async function POST(request: Request) {
     const slipsSoFar = count ?? 0;
 
     const transcript = history.map((t) => `${t.who === "caller" ? "Caller" : "Person"}: ${t.text}`).join("\n");
-    const raw = (await chatJson(
-      talkPrompt(drill.script as Scenario, drill.language as Language),
+    const phase =
+      slipsSoFar === 0
+        ? "You are in PHASE 1, the caller."
+        : slipsSoFar >= MAJOR_AFTER
+          ? "You must be in PHASE 2, the coach."
+          : "If you have already started coaching in the conversation above, continue PHASE 2; otherwise stay in PHASE 1 unless this turn is a major slip.";
+    // A hard limit so a drill always reaches a proper ending, even if the model keeps going.
+    const callerTurns = history.filter((t) => t.who === "caller").length;
+    const wrapUp =
+      callerTurns >= MAX_CALLER_TURNS
+        ? " This call has gone on long enough: give the PROPER ENDING now and set end."
+        : "";
+    const system = talkPrompt(drill.script as Scenario, drill.language as Language);
+    const user =
       `Conversation so far:\n${transcript || "(the call has just started)"}\n\n` +
-        `Slips recorded so far: ${slipsSoFar}${slipsSoFar > 0 ? " (you are in PHASE 2, the coach)" : " (you are still in PHASE 1, the caller)"}.\n` +
-        `The person just said: "${b.parentText.trim().slice(0, MAX_TEXT)}"\n` +
-        `Write your next turn as JSON.`,
-      { maxTokens: 350, fastest: true }, // one turn of speech: short, and from the quickest provider
-    )) as { say?: unknown; slip?: { tactic?: unknown; quote?: unknown } | null; end?: unknown };
+      `Your turns so far: ${callerTurns}. Slips recorded so far: ${slipsSoFar}. ${phase}${wrapUp}\n` +
+      `The person just said: "${b.parentText.trim().slice(0, MAX_TEXT)}"\n` +
+      `Write your next turn as JSON.`;
+
+    // Kannada and Hindi need far more tokens than English, so leave room; and if a reply still comes back
+    // cut off or malformed, try once more rather than ending the call.
+    let raw: TurnReply;
+    try {
+      raw = (await chatJson(system, user, { maxTokens: 1200, fastest: true })) as TurnReply;
+    } catch {
+      raw = (await chatJson(system, user, { fastest: true })) as TurnReply;
+    }
 
     const say = typeof raw.say === "string" ? trimToSentence(raw.say.trim(), 560) : "";
     if (!say) throw new Error("The model returned no speech");
 
     const seconds = Math.max(0, Math.round((Date.now() - new Date(drill.connected_at ?? drill.started_at).getTime()) / 1000));
-    if (raw.slip && slipsSoFar === 0) {
+    if (raw.slip && slipsSoFar < MAJOR_AFTER) {
+      const quote = typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText;
       await db.from("slips").insert({
         drill_id: drill.id,
-        step_index: 0,
+        step_index: slipsSoFar,
         tactic: toTactic(raw.slip.tactic),
         seconds_into_call: seconds,
-        reply_text: (typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText).trim().slice(0, 300) || "(gave in)",
+        reply_text: redactNumbers(quote.trim()).slice(0, 300) || "(gave in)",
       });
     }
 
