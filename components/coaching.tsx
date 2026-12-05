@@ -1,4 +1,5 @@
 import { Check, ShieldAlert, TriangleAlert } from "lucide-react";
+import { actionPlan } from "@/lib/action-plan";
 import type { Language, Scenario } from "@/lib/scenario";
 
 export type DrillPick = { text: string; safe: boolean };
@@ -16,6 +17,9 @@ const TEXT: Record<
     action: string;
     reminderTitle: string;
     reminder: string;
+    planTitle: string;
+    planFromAnswers: string;
+    planAlways: string;
   }
 > = {
   en: {
@@ -30,6 +34,9 @@ const TEXT: Record<
     reminderTitle: "Always remember",
     reminder:
       "Never share your OTP, PIN, card number or password with anyone who calls you, even if they say they are from your bank. Real banks never ask for these.",
+    planTitle: "Your steps to avoid being scammed",
+    planFromAnswers: "Based on your answers",
+    planAlways: "Always do these",
   },
   hi: {
     title: "क्या देखें और क्या करें",
@@ -43,6 +50,9 @@ const TEXT: Record<
     reminderTitle: "हमेशा याद रखें",
     reminder:
       "कॉल करने वाले किसी भी व्यक्ति को अपना OTP, PIN, कार्ड नंबर या पासवर्ड कभी न बताएँ, भले ही वह खुद को आपके बैंक का बताए। असली बैंक ये कभी नहीं माँगते।",
+    planTitle: "ठगी से बचने के लिए आपके कदम",
+    planFromAnswers: "आपके जवाबों के आधार पर",
+    planAlways: "हमेशा करें",
   },
   kn: {
     title: "ಏನನ್ನು ಗಮನಿಸಬೇಕು ಮತ್ತು ಏನು ಮಾಡಬೇಕು",
@@ -56,6 +66,9 @@ const TEXT: Record<
     reminderTitle: "ಯಾವಾಗಲೂ ನೆನಪಿಡಿ",
     reminder:
       "ಕರೆ ಮಾಡುವ ಯಾರಿಗೂ ನಿಮ್ಮ OTP, PIN, ಕಾರ್ಡ್ ಸಂಖ್ಯೆ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಎಂದಿಗೂ ಹೇಳಬೇಡಿ, ಅವರು ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ನವರು ಎಂದು ಹೇಳಿದರೂ ಸಹ. ನಿಜವಾದ ಬ್ಯಾಂಕ್‌ಗಳು ಇವುಗಳನ್ನು ಎಂದಿಗೂ ಕೇಳುವುದಿಲ್ಲ.",
+    planTitle: "ವಂಚನೆಯಿಂದ ಪಾರಾಗಲು ನಿಮ್ಮ ಹೆಜ್ಜೆಗಳು",
+    planFromAnswers: "ನಿಮ್ಮ ಉತ್ತರಗಳ ಆಧಾರದ ಮೇಲೆ",
+    planAlways: "ಯಾವಾಗಲೂ ಮಾಡಿ",
   },
 };
 
@@ -70,6 +83,11 @@ export function Coaching({
 }) {
   const t = TEXT[language];
   const endedSafely = picks.some((p) => p.safe);
+  // Each reply lines up with the caller step it answered, so a risky reply names the tactic that worked.
+  const plan = actionPlan(
+    picks.flatMap((p, i) => (!p.safe && scenario.steps[i] ? [scenario.steps[i].tactic] : [])),
+    language,
+  );
   return (
     <section lang={language} aria-labelledby="coaching-title" className="flex flex-col gap-8">
       <h2 id="coaching-title" className="text-3xl font-semibold text-primary">
@@ -122,6 +140,28 @@ export function Coaching({
           </li>
         ))}
       </ol>
+
+      <div className="flex flex-col gap-4 rounded-2xl border border-safe/50 bg-card p-5">
+        <h3 className="font-heading text-2xl font-semibold text-primary">{t.planTitle}</h3>
+        {plan.targeted.length > 0 && (
+          <div>
+            <p className="font-semibold text-risk">{t.planFromAnswers}</p>
+            <ol className="mt-2 list-decimal space-y-2 pl-6">
+              {plan.targeted.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ol>
+          </div>
+        )}
+        <div>
+          <p className="font-semibold text-safe">{t.planAlways}</p>
+          <ol className="mt-2 list-decimal space-y-2 pl-6">
+            {plan.general.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ol>
+        </div>
+      </div>
 
       <div className="flex items-start gap-3 rounded-xl border-l-4 border-safe bg-card px-4 py-4">
         <ShieldAlert aria-hidden="true" className="mt-1 size-6 shrink-0 text-safe" />

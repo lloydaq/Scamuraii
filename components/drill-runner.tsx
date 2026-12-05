@@ -5,10 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Coaching, type DrillPick } from "@/components/coaching";
 import { Enso } from "@/components/enso";
+import { IncomingCall } from "@/components/incoming-call";
 import { Label } from "@/components/ui/label";
 import { OptionGroup } from "@/components/option-group";
 import { TalkCall } from "@/components/talk-call";
 import { VoiceCall } from "@/components/voice-call";
+import { createRingtone, type Ringtone } from "@/lib/ringtone";
+import { rememberElder } from "@/lib/saved-logins";
 import type { Choice, Difficulty, Language, ScamType, Scenario } from "@/lib/scenario";
 
 type Phase = "setup" | "loading" | "playing" | "done";
@@ -97,6 +100,8 @@ export function DrillRunner({ invite }: { invite?: string }) {
   const [joinError, setJoinError] = useState("");
   const [voice, setVoice] = useState(false);
   const [talk, setTalk] = useState(false);
+  // A parent's call starts as a ringing phone; this holds which kind of call answering it opens.
+  const [ringing, setRinging] = useState<{ mode: "voice" | "tap"; ringtone: Ringtone } | null>(null);
   const drillIdRef = useRef<string | null>(null);
   const callStartRef = useRef(0);
   const hangupRef = useRef<number | null>(null);
@@ -115,6 +120,7 @@ export function DrillRunner({ invite }: { invite?: string }) {
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((info: JoinInfo) => {
         setJoin(info);
+        rememberElder(invite, info.alias); // next time, the login page can offer one-tap "Continue as …"
         setLanguage(info.language);
         setScamType(info.suggested.scamType);
         setDifficulty(info.suggested.difficulty);
@@ -316,6 +322,23 @@ export function DrillRunner({ invite }: { invite?: string }) {
   }
   if (invite && !join) return <p className="mx-auto max-w-2xl px-6 text-muted-foreground">Loading your invitation…</p>;
 
+  if (invite && ringing) {
+    return (
+      <IncomingCall
+        scamType={scamType}
+        language={language}
+        ringtone={ringing.ringtone}
+        onClose={() => setRinging(null)}
+        onAnswer={() => {
+          const mode = ringing.mode;
+          setRinging(null);
+          if (mode === "voice") setVoice(true);
+          else startDrill();
+        }}
+      />
+    );
+  }
+
   if (invite && talk) {
     return (
       <TalkCall
@@ -336,6 +359,7 @@ export function DrillRunner({ invite }: { invite?: string }) {
         invite={invite}
         scamType={scamType}
         difficulty={difficulty}
+        autoAccept
         onExit={() => {
           setVoice(false);
           setConsent(false); // ask for consent again before every call
@@ -404,18 +428,18 @@ export function DrillRunner({ invite }: { invite?: string }) {
                 size="lg"
                 className="h-14 rounded-xl text-lg"
                 disabled={!consent}
-                onClick={() => setVoice(true)}
+                onClick={() => setRinging({ mode: "voice", ringtone: createRingtone() })}
               >
-                Start voice call
+                Ring my phone for a voice call
               </Button>
               <Button
                 size="lg"
                 variant="outline"
                 className="h-14 rounded-xl text-lg"
                 disabled={!consent}
-                onClick={startDrill}
+                onClick={() => setRinging({ mode: "tap", ringtone: createRingtone() })}
               >
-                Practise by tapping instead
+                Ring my phone, I will tap my replies
               </Button>
             </div>
           ) : (

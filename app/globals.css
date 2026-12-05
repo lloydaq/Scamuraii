@@ -183,7 +183,22 @@ h1, h2, h3 {
   animation: enso-draw 1.8s cubic-bezier(0.3, 0.1, 0.2, 1) 0.2s both;
 }
 
+/* Incoming practice call: soft ripples around the caller and a nudge on the answer button. */
+@keyframes call-ripple {
+  from { transform: scale(0.8); opacity: 0.9; }
+  to { transform: scale(1.45); opacity: 0; }
+}
+.call-ripple { animation: call-ripple 1.8s ease-out infinite; }
+@keyframes call-wiggle {
+  0%, 70%, 100% { transform: rotate(0); }
+  75% { transform: rotate(-12deg); }
+  85% { transform: rotate(12deg); }
+  95% { transform: rotate(-6deg); }
+}
+.call-wiggle { animation: call-wiggle 1.3s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .enso-draw { animation: none; }
+  .call-ripple, .call-wiggle { animation: none; }
   * { scroll-behavior: auto !important; }
 }

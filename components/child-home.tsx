@@ -3,7 +3,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { BELT_STYLE, CopyButton, DrillPanel, TacticBars, type Drill } from "@/components/family-dashboard";
+import { ActionPlan, BELT_STYLE, CopyButton, DrillPanel, TacticBars, type Drill } from "@/components/family-dashboard";
 import { OptionGroup } from "@/components/option-group";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -354,6 +354,7 @@ export function ChildHome() {
                   <TacticBars counts={p.summary.tacticCounts} />
                 </div>
               )}
+              {p.summary.completed > 0 && <ActionPlan counts={p.summary.tacticCounts} alias={p.alias} />}
 
               {p.linked && (
                 <details className="text-base text-muted-foreground">

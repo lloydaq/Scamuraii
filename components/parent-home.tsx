@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Enso } from "@/components/enso";
+import { IncomingCall } from "@/components/incoming-call";
 import { TalkCall } from "@/components/talk-call";
+import { Button } from "@/components/ui/button";
 import { VoiceCall } from "@/components/voice-call";
+import { createRingtone, type Ringtone } from "@/lib/ringtone";
 import type { Difficulty, Language, ScamType } from "@/lib/scenario";
 import { authFetch } from "@/lib/supabase-browser";
 
@@ -17,6 +20,7 @@ type Me = {
   drillsDone?: number;
   calls?: WaitingCall[];
 };
+type Screen = { call: WaitingCall; stage: "ringing" | "voice" | "talk"; ringtone?: Ringtone };
 
 /**
  * The parent's phone. It waits quietly; when the family sends a practice call it rings like a real call.
@@ -25,8 +29,10 @@ type Me = {
 export function ParentHome() {
   const [me, setMe] = useState<Me | null>(null);
   const [signedOut, setSignedOut] = useState(false);
-  const [active, setActive] = useState<{ call: WaitingCall; mode: "voice" | "talk" } | null>(null);
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const [screen, setScreen] = useState<Screen | null>(null);
+  const [handled, setHandled] = useState<string[]>([]);
+  // Browsers only play sound after a tap on the page, so the parent turns ringing on once.
+  const [ringingOn, setRingingOn] = useState(false);
 
   const load = useCallback(async () => {
     const res = await authFetch("parent", "/api/parent/me");
@@ -39,35 +45,32 @@ export function ParentHome() {
     const first = setTimeout(load, 0);
     // Check every few seconds for a call from the family, except while a call is on screen.
     const id = setInterval(() => {
-      if (!document.hidden && !active) load();
+      if (!document.hidden && !screen) load();
     }, 4000);
     return () => {
       clearTimeout(first);
       clearInterval(id);
     };
-  }, [load, active]);
+  }, [load, screen]);
 
-  const ringing = me?.calls?.find((c) => !skipped.includes(c.id));
+  const waiting = me?.calls?.find((c) => !handled.includes(c.id));
 
   // A new call from the family rings straight away.
   useEffect(() => {
-    if (!active && ringing) {
-      const t = setTimeout(() => setActive({ call: ringing, mode: "voice" }), 0);
-      return () => clearTimeout(t);
-    }
-  }, [ringing, active]);
+    if (screen || !waiting) return;
+    const t = setTimeout(() => setScreen({ call: waiting, stage: "ringing", ringtone: createRingtone() }), 0);
+    return () => clearTimeout(t);
+  }, [waiting, screen]);
+
+  const done = (call: WaitingCall) => {
+    setHandled((h) => [...h, call.id]);
+    setScreen(null);
+    load();
+  };
 
   async function decline(call: WaitingCall) {
-    setSkipped((s) => [...s, call.id]);
-    setActive(null);
     await authFetch("parent", `/api/parent/calls/${call.id}/decline`, { method: "POST" });
-    load();
-  }
-
-  function finished(call: WaitingCall) {
-    setSkipped((s) => [...s, call.id]);
-    setActive(null);
-    load();
+    done(call);
   }
 
   if (signedOut || me?.linked === false) {
@@ -81,17 +84,35 @@ export function ParentHome() {
   }
   if (!me) return <p className="mx-auto px-6 py-16 text-muted-foreground">Loading…</p>;
 
-  if (active && me.inviteToken) {
-    const { call } = active;
-    return active.mode === "voice" ? (
+  if (screen && me.inviteToken) {
+    const { call } = screen;
+    if (screen.stage === "ringing" && screen.ringtone) {
+      const ringtone = screen.ringtone;
+      return (
+        <IncomingCall
+          scamType={call.scamType}
+          language={me.language ?? "en"}
+          ringtone={ringtone}
+          onAnswer={() => {
+            ringtone.stop();
+            setScreen({ call, stage: "voice" });
+          }}
+          onClose={() => {
+            ringtone.stop();
+            decline(call);
+          }}
+        />
+      );
+    }
+    return screen.stage === "voice" ? (
       <VoiceCall
         invite={me.inviteToken}
         callId={call.id}
         scamType={call.scamType}
         difficulty={call.difficulty}
-        onDecline={() => decline(call)}
-        onExit={() => finished(call)}
-        onFallback={() => setActive({ call, mode: "talk" })}
+        autoAccept
+        onExit={() => done(call)}
+        onFallback={() => setScreen({ call, stage: "talk" })}
       />
     ) : (
       <TalkCall
@@ -99,7 +120,7 @@ export function ParentHome() {
         callId={call.id}
         scamType={call.scamType}
         difficulty={call.difficulty}
-        onExit={() => finished(call)}
+        onExit={() => done(call)}
       />
     );
   }
@@ -111,6 +132,22 @@ export function ParentHome() {
       <p className="text-xl text-muted-foreground">
         No practice calls right now. When your family sends one, it will ring here. Keep this page open.
       </p>
+      {!ringingOn ? (
+        <Button
+          size="lg"
+          className="h-16 w-full rounded-xl text-xl"
+          onClick={() => {
+            // This tap is what lets the phone ring with sound later.
+            const test = createRingtone();
+            test.stop();
+            setRingingOn(true);
+          }}
+        >
+          Turn on ringing
+        </Button>
+      ) : (
+        <p className="font-medium text-safe">Ringing is on. Your phone will ring when a call arrives.</p>
+      )}
       <p className="rounded-full border border-border px-4 py-1 text-base">
         {me.belt} belt · {me.drillsDone ?? 0} practice {me.drillsDone === 1 ? "call" : "calls"} done
       </p>

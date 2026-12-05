@@ -17,6 +17,8 @@ type Props = {
   callId?: string;
   /** Declining an incoming call. Defaults to simply leaving. */
   onDecline?: () => void;
+  /** The parent already answered a ringing screen, so connect straight away instead of asking again. */
+  autoAccept?: boolean;
 };
 
 type Agent = "listening" | "thinking" | "speaking" | null;
@@ -30,8 +32,8 @@ const ACTIVITY: Record<Exclude<Agent, null>, string> = {
 };
 
 /** A live practice call with the Hey Koala voice agent, shown like a real phone call. */
-export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, callId, onDecline }: Props) {
-  const [phase, setPhase] = useState<CallPhase>("incoming");
+export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, callId, onDecline, autoAccept }: Props) {
+  const [phase, setPhase] = useState<CallPhase>(autoAccept ? "connecting" : "incoming");
   const [agent, setAgent] = useState<Agent>(null);
   const [error, setError] = useState("");
   const [captions, setCaptions] = useState<CallCaption[]>([]);
@@ -61,6 +63,16 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
       callRef.current?.end().catch(() => {});
     };
   }, []);
+
+  // Answered on the ringing screen already: connect once, a tick after mounting.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoAccept || autoStarted.current) return;
+    autoStarted.current = true;
+    const t = setTimeout(accept, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- connect once, on mount
+  }, [autoAccept]);
 
   useEffect(() => {
     if (phase !== "live") return;

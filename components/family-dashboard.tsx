@@ -3,6 +3,8 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { actionPlan } from "@/lib/action-plan";
+import { rememberFamily } from "@/lib/saved-logins";
 import { SCAM_LABEL, TACTIC_LABEL, type Belt, type Counts, type Report } from "@/lib/stats";
 import type { Difficulty, Language, ScamType, Tactic } from "@/lib/scenario";
 import { TACTICS } from "@/lib/scenario";
@@ -76,6 +78,34 @@ export function TacticBars({ counts }: { counts: Counts }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+export function ActionPlan({ counts, alias }: { counts: Counts; alias: string }) {
+  const ranked = TACTICS.filter((t) => counts[t] > 0).sort((a, b) => counts[b] - counts[a]);
+  const plan = actionPlan(ranked, "en");
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-safe/50 bg-card p-4">
+      <h3 className="text-xl font-semibold">Steps to keep {alias} from being scammed</h3>
+      {plan.targeted.length > 0 && (
+        <div>
+          <p className="font-semibold text-risk">Based on what worked on {alias}</p>
+          <ol className="mt-2 list-decimal space-y-1 pl-6">
+            {plan.targeted.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      <div>
+        <p className="font-semibold text-safe">For every family</p>
+        <ol className="mt-2 list-decimal space-y-1 pl-6">
+          {plan.general.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ol>
+      </div>
+    </div>
   );
 }
 
@@ -200,6 +230,8 @@ function ParentSection({ parent, origin }: { parent: Parent; origin: string }) {
         </div>
       )}
 
+      {s.completed > 0 && <ActionPlan counts={s.tacticCounts} alias={parent.alias} />}
+
       <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center">
         {origin && <QRCodeSVG value={inviteUrl} size={132} className="shrink-0 rounded-lg" marginSize={1} />}
         <div className="flex min-w-0 flex-col gap-3">
@@ -240,6 +272,7 @@ export function FamilyDashboard({ token }: { token: string }) {
       if (res.status === 429) return; // skip a beat; the next refresh will catch up
       if (!res.ok) throw new Error();
       setParents((await res.json()).parents);
+      rememberFamily(token); // the login page offers this dashboard next time
       setError("");
     } catch {
       setError("Could not refresh just now. Retrying…");
