@@ -10,7 +10,7 @@ export const SCAM_TYPES = {
 /** The pressure tactic a caller step uses. The dashboard's weak-spot profile is built from these. */
 export const TACTICS = ["authority", "fear", "secrecy", "urgency", "payment", "link"] as const;
 export type Tactic = (typeof TACTICS)[number];
-const toTactic = (v: unknown): Tactic => (TACTICS.includes(v as Tactic) ? (v as Tactic) : "urgency");
+export const toTactic = (v: unknown): Tactic => (TACTICS.includes(v as Tactic) ? (v as Tactic) : "urgency");
 export const LANGUAGES = { en: "English", hi: "Hindi", kn: "Kannada" } as const;
 export const DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
