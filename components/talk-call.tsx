@@ -51,6 +51,17 @@ const MAX_SILENCES = 2;
 const LISTEN_MS = 14000;
 
 const nowMs = () => Date.now();
+
+/** Splits a reply into sentences (joining very short pieces), so the first can play while the rest are voiced. */
+function sentences(text: string): string[] {
+  const pieces = text.match(/[^.!?।|]+[.!?।|]*/g)?.map((p) => p.trim()).filter(Boolean) ?? [text];
+  const out: string[] = [];
+  for (const piece of pieces) {
+    if (out.length && out[out.length - 1].length < 25) out[out.length - 1] += ` ${piece}`;
+    else out.push(piece);
+  }
+  return out.length ? out : [text];
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function recognitionCtor(): RecognitionCtor | null {
@@ -117,16 +128,21 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
     async function say(text: string, audio?: Promise<string>) {
       addCaption("caller", text);
       setActivity("caller");
-      const url = await (audio ?? fetchAudio(text));
-      if (stopRef.current) return URL.revokeObjectURL(url);
-      await new Promise<void>((resolve, reject) => {
-        const audio = new Audio(url);
-        audio.volume = volumeFor(speakerRef.current);
-        audioRef.current = audio;
-        audio.onended = () => resolve();
-        audio.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
-        audio.play().catch(reject);
-      }).finally(() => URL.revokeObjectURL(url));
+      // Ask for every sentence's voice at once; the first, shortest one is ready soonest and starts playing.
+      const parts = audio ? [audio] : sentences(text).map((s) => fetchAudio(s));
+      parts.forEach((p) => p.catch(() => {}));
+      for (const part of parts) {
+        const url = await part;
+        if (stopRef.current) return URL.revokeObjectURL(url);
+        await new Promise<void>((resolve, reject) => {
+          const player = new Audio(url);
+          player.volume = volumeFor(speakerRef.current);
+          audioRef.current = player;
+          player.onended = () => resolve();
+          player.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
+          player.play().catch(reject);
+        }).finally(() => URL.revokeObjectURL(url));
+      }
     }
 
     /** Listens for one thing the parent says. Returns null on silence. Waits while the microphone is muted. */

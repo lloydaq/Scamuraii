@@ -87,6 +87,12 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Demo script: `docs/demo-script.md` (checklist for tonight, 20-minute run of show, likely questions, what to do if something breaks).
 - [ ] Not tested: Kannada and Hindi on the real live Hey Koala call (Sarvam speech-to-text), and Chrome's speech recognition for Kannada in talk mode. Native-speaker review still open.
 
+## Phase K: Kannada speed and the Profile page (branch feat/profile-kannada-speed)
+- [x] Kannada and Hindi turns are capped at one short sentence of about 12 words (they take 3 to 4 times more tokens than English); talk mode voices each sentence separately and in parallel, so the first sentence plays as soon as it is ready; the history sent each turn is the last 12 lines. Measured in Kannada: replies about 64 characters (was about 150), voice 0.8 to 1.1 s (was 1.9 s), first sound 0.5 to 0.7 s. The AI still needs about 4 s per reply in browser mode; the live call is the fast path.
+- [x] Profile page `/profile` (the header's Profile button): tabs for Scores & analysis (belt, calls finished, pass rate, average score, average hang-up time, a written "What we see" analysis from `lib/analysis.ts`, a score-per-call chart with pass marks and hover, weak-spot bars, latest AI tips, action plan), Call history (every call, filter by parent, expandable details), Family members (edit name, caller name and language, re-link a phone, remove with confirmation, add) and Account (name, email, change password, sign out).
+- [x] API: `/api/me` returns each parent's finished-drill history; `PATCH /api/me/parents/[id]` edits alias, caller name and language; `DELETE` removes a parent and their calls. Tested: history and summary correct, edits saved, invalid language refused, another user cannot edit or remove, removal works.
+- [ ] Not seen in a browser yet (local login needs the Supabase public key); check it on the website.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

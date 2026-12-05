@@ -8,7 +8,7 @@ import { admin } from "@/lib/supabase";
 import { talkPrompt } from "@/lib/voice";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const MAX_HISTORY = 24;
+const MAX_HISTORY = 12; // recent turns only: Indic text is token-heavy, and a shorter prompt answers faster
 const MAX_TEXT = 400;
 const bad = (message: string, status = 400) => Response.json({ error: message }, { status });
 

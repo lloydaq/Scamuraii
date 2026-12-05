@@ -43,7 +43,11 @@ function drillRules(scenario: Scenario, language: Language, scamType: ScamType, 
   const coaching = scenario.redFlags.map((f) => `  - ${f.flag} Safe response: ${f.safeResponse}`).join("\n");
   return `You are playing a SCAM CALLER in a consented, fictional practice drill ("a scam fire drill") for an elderly person in India. They agreed to this in advance. It is training only: the goal is to build their reflex to hang up under pressure.
 
-LANGUAGE: Speak only in ${LANGUAGES[language]}. Write Hindi in Devanagari and Kannada in Kannada script, never romanised, so the voice reads it correctly. Keep every turn under 25 words (coaching turns under 35 words), like a real phone call; short turns come back faster and are easier to follow. No lists, markdown, labels like "Caller:", stage directions or sound effects. The person's words reach you through speech recognition and may be slightly garbled: be forgiving.
+LANGUAGE: Speak only in ${LANGUAGES[language]}. Write Hindi in Devanagari and Kannada in Kannada script, never romanised, so the voice reads it correctly. ${
+    language === "en"
+      ? "Keep every turn under 25 words (coaching turns under 35 words), like a real phone call"
+      : "Keep every turn to one short sentence of at most 12 words (coaching turns at most two short sentences), like a real phone call; this language takes much longer to generate and speak, so brevity matters even more"
+  }; short turns come back faster and are easier to follow. No lists, markdown, labels like "Caller:", stage directions or sound effects. The person's words reach you through speech recognition and may be slightly garbled: be forgiving.
 
 ADDRESSING THE PERSON: ${addressingRule(scamType, callName)} This applies in every phase, even if the storyline uses another name.
 

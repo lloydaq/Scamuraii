@@ -70,7 +70,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function AddParent({ onAdded }: { onAdded: () => void }) {
+export function AddParent({ onAdded }: { onAdded: () => void }) {
   const [alias, setAlias] = useState("");
   const [callName, setCallName] = useState("");
   const [language, setLanguage] = useState<Language>("kn");
@@ -134,7 +134,7 @@ function AddParent({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function LinkPhone({ parent }: { parent: Parent }) {
+export function LinkPhone({ parent }: { parent: { alias: string; inviteToken: string } }) {
   const url = `${typeof window === "undefined" ? "" : window.location.origin}/link/${parent.inviteToken}`;
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-dashed border-border p-4 sm:flex-row sm:items-center">
