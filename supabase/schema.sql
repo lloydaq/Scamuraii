@@ -85,6 +85,11 @@ create index calls_elder_status_idx on public.calls (elder_id, status);
 alter table public.drills add column call_id uuid references public.calls(id) on delete set null;
 -- Migration calls_script: the scenario is written when the child sends the call, so answering starts at once.
 alter table public.calls add column script jsonb;
+-- Migration missed_calls_and_call_name: stale calls become "missed"; the child sets how the caller addresses the parent.
+alter table public.calls drop constraint calls_status_check;
+alter table public.calls add constraint calls_status_check
+  check (status in ('pending','started','done','declined','cancelled','missed'));
+alter table public.elders add column call_name text check (call_name is null or char_length(call_name) between 1 and 40);
 alter table public.calls enable row level security;
 
 alter table public.drill_logs enable row level security;

@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
     const { data: elders } = await db
       .from("elders")
-      .select("id, alias, language, invite_token, user_id, consented_at")
+      .select("id, alias, call_name, language, invite_token, user_id, consented_at")
       .eq("family_id", family.id)
       .order("created_at");
     const ids = (elders ?? []).map((e) => e.id);
@@ -55,6 +55,7 @@ export async function GET(request: Request) {
         return {
           id: e.id,
           alias: e.alias,
+          callName: e.call_name,
           language: e.language,
           inviteToken: e.invite_token,
           linked: Boolean(e.user_id),

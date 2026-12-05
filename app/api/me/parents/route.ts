@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { requireUser, unauthorized } from "@/lib/auth";
+import { cleanCallName } from "@/lib/calls";
 import { rateLimit } from "@/lib/rate-limit";
 import { LANGUAGES } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
@@ -16,9 +17,10 @@ export async function POST(request: Request) {
 
   const b = (await request.json().catch(() => null)) ?? {};
   const alias = typeof b.alias === "string" ? b.alias.trim() : "";
-  if (!alias || alias.length > 30 || !Object.hasOwn(LANGUAGES, b.language) || b.attested !== true) {
+  const callName = cleanCallName(b.callName);
+  if (!alias || alias.length > 30 || !callName || !Object.hasOwn(LANGUAGES, b.language) || b.attested !== true) {
     return Response.json(
-      { error: "Add a short name, a language, and confirm your parent has agreed to practice calls." },
+      { error: "Add a short name, what the caller should call them, a language, and confirm they have agreed." },
       { status: 400 },
     );
   }
@@ -41,7 +43,7 @@ export async function POST(request: Request) {
     }
     const { data: elder, error } = await db
       .from("elders")
-      .insert({ family_id: family.id, alias, language: b.language, invite_token: token() })
+      .insert({ family_id: family.id, alias, call_name: callName, language: b.language, invite_token: token() })
       .select("id, invite_token")
       .single();
     if (error) throw error;

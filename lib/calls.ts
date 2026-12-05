@@ -40,3 +40,38 @@ export async function resolveCall(
 export async function attachDrill(callId: string | null, drillId: string) {
   if (callId) await admin().from("calls").update({ drill_id: drillId }).eq("id", callId);
 }
+
+/** A sent call rings for up to an hour; after that it is missed and never rings again. */
+export const RING_WINDOW_MS = 60 * 60 * 1000;
+/** A call answered but never finished (the phone closed, or a failure) stops counting after this. */
+const ABANDONED_MS = 20 * 60 * 1000;
+
+/** Marks old unanswered calls and abandoned ones as missed, so opening the parent's page never rings for them. */
+export async function expireStaleCalls(elderId: string) {
+  const db = admin();
+  const now = Date.now();
+  await Promise.all([
+    db
+      .from("calls")
+      .update({ status: "missed" })
+      .eq("elder_id", elderId)
+      .eq("status", "pending")
+      .lt("created_at", new Date(now - RING_WINDOW_MS).toISOString()),
+    db
+      .from("calls")
+      .update({ status: "missed" })
+      .eq("elder_id", elderId)
+      .eq("status", "started")
+      .lt("created_at", new Date(now - ABANDONED_MS).toISOString()),
+  ]);
+}
+
+/**
+ * How the caller should address a parent, as typed by the child. Kept short and stripped of characters
+ * that could be used to smuggle instructions into the AI prompt.
+ */
+export function cleanCallName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.replace(/["<>{}\[\]\`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return name || null;
+}

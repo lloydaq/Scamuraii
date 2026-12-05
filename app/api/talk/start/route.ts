@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     const db = admin();
     const { data: elder } = await db
       .from("elders")
-      .select("id, language")
+      .select("id, language, call_name")
       .eq("invite_token", b.invite)
       .maybeSingle();
     if (!elder) return bad("Invitation not found", 404);
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const call = await resolveCall(elder.id, b);
     if (!call) return bad("This practice call is no longer available.", 409);
     // Use the script prepared when the child sent the call; only write one now if it is not ready yet.
-    const scenario = call.script ?? (await generateScenario(call.scamType, elder.language as Language, call.difficulty));
+    const scenario = call.script ?? (await generateScenario(call.scamType, elder.language as Language, call.difficulty, elder.call_name));
     const { data: drill, error } = await db
       .from("drills")
       .insert({

@@ -97,6 +97,11 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Lesson: never cap output tokens tightly for Indic languages; Kannada and Hindi use many more tokens per word.
 - `finishDrill` closes and scores at once and writes the report with `after()`; it must be called inside a request.
 
+## Caller name and ringing (Phase I)
+- `elders.call_name` is how the AI addresses the parent (set by the child, required for new parents); it is passed to `generateScenario`, `systemPrompt`/`talkPrompt` (via `drillRules`). It is sent to the model, so treat it as data the child chose to share; `cleanCallName` strips prompt-injection characters.
+- Call statuses: pending, started, done, declined, cancelled, missed. Only pending rings. `expireStaleCalls` runs in `/api/parent/me` and `/api/me/calls`.
+- Header auth state: `AccountLink` (client) reads the child's Supabase session; the header itself stays a server component.
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

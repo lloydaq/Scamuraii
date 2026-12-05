@@ -16,6 +16,8 @@ export async function POST(request: Request) {
     const { data: drill } = await db.from("drills").select("*").eq("id", meta.drillId).maybeSingle<DrillRow>();
     if (!drill || drill.mode !== "voice" || drill.ended_at || !drill.script) return Response.json({ allow: false });
 
+    const { data: elder } = await db.from("elders").select("call_name").eq("id", drill.elder_id).maybeSingle();
+
     // Slip times are measured from the moment the agent joins.
     await db.from("drills").update({ connected_at: new Date().toISOString() }).eq("id", drill.id).is("connected_at", null);
 
@@ -25,6 +27,7 @@ export async function POST(request: Request) {
         language: drill.language as Language,
         drillId: drill.id,
         appUrl: appUrl(request),
+        callName: elder?.call_name ?? null,
       }),
     );
   } catch (e) {

@@ -18,13 +18,14 @@ type Call = {
   id: string;
   scamType: ScamType;
   difficulty: Difficulty;
-  status: "pending" | "started" | "done" | "declined" | "cancelled";
+  status: "pending" | "started" | "done" | "declined" | "cancelled" | "missed";
   createdAt: string;
   result: Drill | null;
 };
 type Parent = {
   id: string;
   alias: string;
+  callName: string | null;
   language: Language;
   inviteToken: string;
   linked: boolean;
@@ -71,6 +72,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 
 function AddParent({ onAdded }: { onAdded: () => void }) {
   const [alias, setAlias] = useState("");
+  const [callName, setCallName] = useState("");
   const [language, setLanguage] = useState<Language>("kn");
   const [attested, setAttested] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,12 +84,13 @@ function AddParent({ onAdded }: { onAdded: () => void }) {
     setError("");
     const res = await authFetch("child", "/api/me/parents", {
       method: "POST",
-      body: JSON.stringify({ alias, language, attested }),
+      body: JSON.stringify({ alias, callName, language, attested }),
     });
     const data = await res?.json().catch(() => ({}));
     setBusy(false);
     if (!res?.ok) return setError(data?.error ?? "Could not add your parent.");
     setAlias("");
+    setCallName("");
     setAttested(false);
     onAdded();
   }
@@ -100,6 +103,21 @@ function AddParent({ onAdded }: { onAdded: () => void }) {
         </Label>
         <Input id="alias" value={alias} maxLength={30} onChange={(e) => setAlias(e.target.value)} className="h-12 text-lg" />
       </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="callname" className="text-base">
+          What should the caller call them?
+        </Label>
+        <Input
+          id="callname"
+          value={callName}
+          maxLength={40}
+          onChange={(e) => setCallName(e.target.value)}
+          className="h-12 text-lg"
+        />
+        <p className="text-base text-muted-foreground">
+          The AI caller uses exactly this name on every call, for example Ramesh Sir, Amma or Ajji.
+        </p>
+      </div>
       <OptionGroup legend="Language for their calls" name="new-language" value={language} options={LANGUAGE_OPTIONS} onChange={setLanguage} layout="pills" />
       <div className="flex items-start gap-3">
         <Checkbox id="attest-parent" checked={attested} onCheckedChange={(v) => setAttested(v === true)} className="mt-1 size-6" />
@@ -108,7 +126,7 @@ function AddParent({ onAdded }: { onAdded: () => void }) {
           at any time.
         </Label>
       </div>
-      <Button type="submit" size="lg" className="h-12 self-start rounded-xl px-6 text-base" disabled={busy || !alias.trim() || !attested}>
+      <Button type="submit" size="lg" className="h-12 self-start rounded-xl px-6 text-base" disabled={busy || !alias.trim() || !callName.trim() || !attested}>
         {busy ? "Adding…" : "Add parent"}
       </Button>
       {error && <p role="alert" className="text-risk">{error}</p>}
@@ -131,6 +149,64 @@ function LinkPhone({ parent }: { parent: Parent }) {
         </div>
       </div>
     </div>
+  );
+}
+
+
+/** What the AI caller calls this parent, with a way to change it. */
+function CallNameEditor({ parent, onSaved }: { parent: Parent; onSaved: () => void }) {
+  const [editing, setEditing] = useState(!parent.callName);
+  const [value, setValue] = useState(parent.callName ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const res = await authFetch("child", `/api/me/parents/${parent.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ callName: value }),
+    });
+    const data = await res?.json().catch(() => ({}));
+    setBusy(false);
+    if (!res?.ok) return setError(data?.error ?? "Could not save that.");
+    setEditing(false);
+    onSaved();
+  }
+
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <p>
+          The caller calls {parent.alias} <span className="font-semibold">“{parent.callName}”</span>
+        </p>
+        <Button variant="outline" className="h-10 rounded-xl text-base" onClick={() => setEditing(true)}>
+          Change
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={save} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
+      <Label htmlFor={`callname-${parent.id}`} className="text-base">
+        What should the caller call {parent.alias}?
+      </Label>
+      <p className="text-base text-muted-foreground">The AI caller uses exactly this, for example Ramesh Sir, Amma or Ajji.</p>
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id={`callname-${parent.id}`}
+          value={value}
+          maxLength={40}
+          onChange={(e) => setValue(e.target.value)}
+          className="h-12 max-w-xs text-lg"
+        />
+        <Button type="submit" className="h-12 rounded-xl px-5 text-base" disabled={busy || !value.trim()}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+      </div>
+      {error && <p role="alert" className="text-risk">{error}</p>}
+    </form>
   );
 }
 
@@ -179,6 +255,7 @@ function SendCall({ parents, onSent }: { parents: Parent[]; onSent: () => void }
       <OptionGroup legend="How tricky?" name="send-level" value={difficulty} options={LEVEL_OPTIONS} onChange={setDifficulty} layout="pills" />
       <p className="text-base text-muted-foreground">
         Suggested for {parent.alias}: {SCAM_LABEL[parent.summary.next.scamType]}, {parent.summary.next.difficulty}.
+        {parent.callName ? ` The caller will call them “${parent.callName}”.` : ""}
       </p>
       <div className="flex items-start gap-3">
         <Checkbox id="attest-call" checked={attested} onCheckedChange={(v) => setAttested(v === true)} className="mt-1 size-6" />
@@ -228,7 +305,9 @@ function CallItem({ call, parent }: { call: Call; parent: Parent }) {
         ? "Connecting…"
         : call.status === "declined"
           ? `${parent.alias} declined the call. Declining an unknown caller is a safe habit too.`
-          : "Cancelled";
+          : call.status === "missed"
+            ? `Missed: ${parent.alias} did not answer within an hour, so it stopped ringing. Send a new call any time.`
+            : "Cancelled";
   return (
     <li className="flex flex-col gap-1 rounded-xl border border-border p-4">
       <p className="font-semibold">{title}</p>
@@ -314,6 +393,7 @@ export function ChildHome() {
                 </span>
               </div>
 
+              <CallNameEditor parent={p} onSaved={load} />
               {!p.linked && <LinkPhone parent={p} />}
 
               <div className="grid grid-cols-3 gap-4">
