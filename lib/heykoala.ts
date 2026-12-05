@@ -46,6 +46,10 @@ export async function createWebCall(opts: {
       participant_identity: opts.identity,
       webhook_url: opts.webhookUrl,
       metadata: opts.metadata,
+      // As the integration guide shows: filters background voices, useful in a noisy living room.
+      noise_cancellation: true,
+      noise_cancellation_provider: "krisp_viva",
+      noise_cancellation_level: 75,
     }),
   });
   if (!res.ok) throw new Error(`Hey Koala ${res.status}: ${(await res.text()).slice(0, 300)}`);

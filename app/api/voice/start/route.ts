@@ -12,8 +12,7 @@ export async function POST(request: Request) {
   const limited = rateLimit(request, "voice", 15); // every call costs real money
   if (limited) return limited;
 
-  const livekitUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL?.trim();
-  if (!livekitUrl || !process.env.TOOL_SECRET) return bad("Voice calls are not set up yet.", 503);
+  if (!process.env.TOOL_SECRET) return bad("Voice calls are not set up yet.", 503);
 
   const b = (await request.json().catch(() => null)) ?? {};
   if (typeof b.invite !== "string" || !/^[a-f0-9]{32}$/.test(b.invite)) return bad("Invalid invitation");
@@ -51,7 +50,7 @@ export async function POST(request: Request) {
         webhookUrl: `${appUrl(request)}/api/voice/config`,
         metadata: { drillId: drill.id, sig: signDrill(drill.id) },
       });
-      return Response.json({ drillId: drill.id, token: call.token, livekitUrl });
+      return Response.json({ drillId: drill.id, token: call.token });
     } catch (e) {
       await db.from("drills").delete().eq("id", drill.id); // do not leave a drill that never started
       throw e;

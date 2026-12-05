@@ -105,6 +105,7 @@ export function buildAgentConfig(opts: { scenario: Scenario; language: Language;
   const auth = { Authorization: `Bearer ${toolToken(drillId)}`, "Content-Type": "application/json" };
   const speech = SPEECH[language];
   return {
+    model_type: "standard", // fixed value from the integration guide
     system_prompt: systemPrompt(scenario, language),
     // The practice-call notice always comes first, word for word, then the caller's opening line.
     first_message: `${scenario.disclosure} ${scenario.steps[0].caller}`,
@@ -113,7 +114,7 @@ export function buildAgentConfig(opts: { scenario: Scenario; language: Language;
       provider: "bedrock",
       config: { model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", temperature: 0.4 },
     },
-    tts_config: { provider: "sarvam", config: { model: "bulbul:v3", language: speech, voice: "shubh" } },
+    tts_config: { provider: "sarvam", config: { model: "bulbul:v3", target_language_code: speech, speaker: "shubh" } },
     tools: [
       {
         name: "log_red_flag",
@@ -156,13 +157,28 @@ export function buildAgentConfig(opts: { scenario: Scenario; language: Language;
         ],
       },
     ],
+    // The practice notice must be heard in full, so the parent cannot talk over it.
+    uninterruptible_greeting: true,
+    // Elderly speakers pause and speak slowly: wait a little longer before the caller replies.
+    vad_config: {
+      min_silence_duration: 0.8,
+      activation_threshold: 0.5,
+      min_speech_duration: 0.05,
+      prefix_padding_duration: 0.5,
+      min_endpointing_delay: 0.5,
+      max_endpointing_delay: 2.0,
+      min_interruption_duration: 0.5,
+      min_interruption_words: 0,
+      resume_false_interruption: true,
+      false_interruption_timeout: 0.9,
+    },
     thinking_sound: false,
     background_sound: false,
     max_call_duration: 360,
     max_silence_seconds: 40,
     inactivity_timeout: 15,
     inactivity_message: ARE_YOU_THERE[language],
-    call_event_webhook: { webhook_url: `${appUrl}/api/voice/events` },
+    call_event_webhook: { webhook_url: `${appUrl}/api/voice/events`, call_events: ["room_finished", "participant_left"] },
     metadata: { drillId, sig: signDrill(drillId) },
   };
 }

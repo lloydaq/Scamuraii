@@ -64,9 +64,6 @@ function postDrill(invite: string, body: object): Promise<Response> {
   });
 }
 
-// Live voice needs a LiveKit address; without one only the tap-to-reply drill is offered.
-const VOICE_ENABLED = Boolean(process.env.NEXT_PUBLIC_LIVEKIT_URL);
-
 type JoinInfo = {
   alias: string;
   language: Language;
@@ -343,6 +340,10 @@ export function DrillRunner({ invite }: { invite?: string }) {
           setVoice(false);
           setConsent(false); // ask for consent again before every call
         }}
+        onFallback={() => {
+          setVoice(false);
+          setTalk(true); // the live call could not connect: talk in the browser instead
+        }}
       />
     );
   }
@@ -403,9 +404,9 @@ export function DrillRunner({ invite }: { invite?: string }) {
                 size="lg"
                 className="h-14 rounded-xl text-lg"
                 disabled={!consent}
-                onClick={() => (VOICE_ENABLED ? setVoice(true) : setTalk(true))}
+                onClick={() => setVoice(true)}
               >
-                {VOICE_ENABLED ? "Start voice call" : "Talk to the caller"}
+                Start voice call
               </Button>
               <Button
                 size="lg"
