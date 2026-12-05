@@ -24,6 +24,7 @@ Consented, realistic scam-call drills for India's elderly in Kannada, Hindi and 
 - `POST /api/scenario` writes a fictional script as JSON: caller steps (each tagged with a pressure tactic), reply choices with the caller's reaction, and red flags. Scenarios: digital arrest, KYC update, parcel fee, relative in trouble.
 - `POST /api/tts` turns each caller line into speech through Hey Koala.
 - `POST /api/family`, `GET /api/family/[token]`, `GET /api/join/[invite]` and `POST /api/drill` (start, slip, finish) store and serve the family data. Secret tokens in the links are the only credentials; every query is scoped to the token's family or parent.
+- **Live voice call** (`/join/<invite>` > "Start voice call"): `POST /api/voice/start` writes the script and opens a Hey Koala web call; the agent fetches its settings from `POST /api/voice/config` (Claude Haiku 4.5 on AWS Bedrock through Hey Koala, Sarvam for Kannada, Hindi and English speech). It plays the scammer, calls `log_red_flag` when the parent gives in (`POST /api/voice/tools/log-red-flag`, which shows on the dashboard), switches to coaching, and calls `end_drill`. Every voice endpoint is protected by a per-drill HMAC. The webhook must be reachable from the internet, so voice calls only work on the deployed public address, not on localhost. The tap-to-reply drill is the fallback.
 - Finishing a drill scores it, and the model writes the tips (rule-based tips are the fallback).
 
 ## Stack
@@ -55,7 +56,10 @@ Set these in `.env.local`. It is gitignored: never commit it and never share the
 | `HEYKOALA_API_KEY` | Hey Koala key, sent as the `X-API-Key` header |
 | `HEYKOALA_BASE_URL` | `https://worker.heykoala.ai` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL (for drill logging) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key, used only on the server to insert log rows |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key, used only on the server to read and write drill data |
+| `TOOL_SECRET` | Any long random string. Signs the per-call credentials for the live voice webhook and tools |
+| `NEXT_PUBLIC_LIVEKIT_URL` | The LiveKit server address (`wss://...`) the parent's browser joins for a voice call |
+| `APP_URL` | Optional. The public address Hey Koala should call back, if it differs from the site's own address |
 
 The tables are defined in `supabase/schema.sql`; run it in the Supabase SQL editor to create them. Without the Supabase variables, solo practice calls still work and logging is skipped, but family features need them.
 

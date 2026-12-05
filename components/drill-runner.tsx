@@ -7,6 +7,7 @@ import { Coaching, type DrillPick } from "@/components/coaching";
 import { Enso } from "@/components/enso";
 import { Label } from "@/components/ui/label";
 import { OptionGroup } from "@/components/option-group";
+import { VoiceCall } from "@/components/voice-call";
 import type { Choice, Difficulty, Language, ScamType, Scenario } from "@/lib/scenario";
 
 type Phase = "setup" | "loading" | "playing" | "done";
@@ -62,6 +63,9 @@ function postDrill(invite: string, body: object): Promise<Response> {
   });
 }
 
+// Live voice needs a LiveKit address; without one only the tap-to-reply drill is offered.
+const VOICE_ENABLED = Boolean(process.env.NEXT_PUBLIC_LIVEKIT_URL);
+
 type JoinInfo = {
   alias: string;
   language: Language;
@@ -93,6 +97,7 @@ export function DrillRunner({ invite }: { invite?: string }) {
   // Set when a parent opens their family invite link: alias, language and the level to practise.
   const [join, setJoin] = useState<JoinInfo | null>(null);
   const [joinError, setJoinError] = useState("");
+  const [voice, setVoice] = useState(false);
   const drillIdRef = useRef<string | null>(null);
   const callStartRef = useRef(0);
   const hangupRef = useRef<number | null>(null);
@@ -312,6 +317,20 @@ export function DrillRunner({ invite }: { invite?: string }) {
   }
   if (invite && !join) return <p className="mx-auto max-w-2xl px-6 text-muted-foreground">Loading your invitation…</p>;
 
+  if (invite && voice) {
+    return (
+      <VoiceCall
+        invite={invite}
+        scamType={scamType}
+        difficulty={difficulty}
+        onExit={() => {
+          setVoice(false);
+          setConsent(false); // ask for consent again before every call
+        }}
+      />
+    );
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 pb-16">
       {!showCall && (
@@ -362,9 +381,26 @@ export function DrillRunner({ invite }: { invite?: string }) {
             </Label>
           </div>
 
-          <Button size="lg" className="h-14 rounded-xl text-lg" disabled={!consent} onClick={startDrill}>
-            Start practice call
-          </Button>
+          {invite && VOICE_ENABLED ? (
+            <div className="flex flex-col gap-3">
+              <Button size="lg" className="h-14 rounded-xl text-lg" disabled={!consent} onClick={() => setVoice(true)}>
+                Start voice call
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-14 rounded-xl text-lg"
+                disabled={!consent}
+                onClick={startDrill}
+              >
+                Practise by tapping instead
+              </Button>
+            </div>
+          ) : (
+            <Button size="lg" className="h-14 rounded-xl text-lg" disabled={!consent} onClick={startDrill}>
+              Start practice call
+            </Button>
+          )}
           {!consent && <p className="-mt-3 text-base text-muted-foreground">Tick the box above to start.</p>}
         </section>
       )}

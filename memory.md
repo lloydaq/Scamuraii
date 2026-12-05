@@ -54,6 +54,14 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Scenarios now carry `tactic` per step and per red flag. Digital arrest is the fourth scenario.
 - Gotcha: the Supabase connector asks for confirmation on `delete` statements; the prompt can time out after 10 minutes, so just call again.
 
+## Live voice (built, untested with a real call)
+- Source: `Web Call API — Integration Guide.pdf` (4 pages, Downloads). Flow: our backend calls `POST /webCall` (X-API-Key) with `webhook_url` and `metadata`; response has `token`, `room_name`, `agent_name`; the browser joins LiveKit with the token. The agent POSTs `{room_name, phone_number, metadata}` to the webhook and we must reply within 10 seconds with a config. Config fields: `system_prompt`, `first_message` (spoken word for word), `stt_config`, `llm_config`, `tts_config` (each `{provider, config:{...}}`), `tools` (HTTP tools with `method`, `url`, `headers`, `parameters[{name,type,description,required,location}]`), `thinking_sound`, `background_sound`, `max_call_duration`, `max_silence_seconds`, `inactivity_timeout` and `inactivity_message`, `call_event_webhook`, `metadata`. `{"allow": false}` refuses the call.
+- Providers (from `GET /providers`): LLM `bedrock` (native AWS Bedrock; ids need the `global.` or `apac.` prefix), STT `sarvam` (`saaras:v3`), TTS `sarvam` (`bulbul:v3`, config keys `model`, `language`, `voice`). We use Haiku 4.5 on Bedrock, Sarvam for speech, voice `shubh`.
+- Code: `lib/voice.ts` (HMAC credential, system prompt, agent config), `lib/finish.ts` (shared drill closing: score, belt, report), `lib/app-url.ts`, routes under `app/api/voice/`, `components/voice-call.tsx`. A voice drill only counts as passed if the parent hung up and never slipped. The webhook, tools and events are all protected by an HMAC of the drill id keyed by `TOOL_SECRET`.
+- Env needed for voice: `TOOL_SECRET` (random string), `NEXT_PUBLIC_LIVEKIT_URL` (wss address, not yet known), optional `APP_URL` (public address if it differs from the request origin). The Hey Koala agent must be able to reach our webhook, so test on `https://scamuraii.vercel.app`, not localhost or a Vercel preview.
+- Unknowns until a real call: call-end event payload (logged by `/api/voice/events`), whether the agent can hang up by itself, Kannada quality.
+- Tool use tip: PDF text extraction needed `pypdf`, installed only into the session scratch folder (the simple stdlib extractor fails on this PDF).
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

@@ -1,8 +1,7 @@
-import type { DrillRow, SlipRow } from "@/lib/dashboard";
-import { buildTips } from "@/lib/report";
+import type { DrillRow } from "@/lib/dashboard";
+import { finishDrill } from "@/lib/finish";
 import { rateLimit } from "@/lib/rate-limit";
-import { DIFFICULTIES, SCAM_TYPES, TACTICS, type Language, type Tactic } from "@/lib/scenario";
-import { nextDifficulty, nextScam, beltFor, scoreDrill, tacticCounts } from "@/lib/stats";
+import { DIFFICULTIES, SCAM_TYPES, TACTICS, type Tactic } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 
 const HEX32 = /^[a-f0-9]{32}$/;
@@ -83,47 +82,11 @@ export async function POST(request: Request) {
       ) {
         return bad("Invalid result");
       }
-      if (drill.ended_at) return Response.json({ ok: true, score: drill.score }); // already finished
-
-      const { data: mySlips } = await db.from("slips").select("*").eq("drill_id", drill.id).order("seconds_into_call");
-      const slips = (mySlips ?? []) as SlipRow[];
-      const score = scoreDrill(b.endedSafely, slips.length);
-      const { data: closed, error } = await db
-        .from("drills")
-        .update({
-          ended_at: new Date().toISOString(),
-          ended_safely: b.endedSafely,
-          stopped_early: b.stoppedEarly,
-          hangup_seconds: b.endedSafely ? b.hangupSeconds : null,
-          score,
-        })
-        .eq("id", drill.id)
-        .is("ended_at", null) // only the first finish wins
-        .select("id");
-      if (error) throw error;
-      if (!closed?.length) return Response.json({ ok: true, score });
-
-      // Everything this parent has done so far, so the advice can spot patterns.
-      const { data: allDrills } = await db.from("drills").select("*").eq("elder_id", elder.id);
-      const history = (allDrills ?? []) as DrillRow[];
-      const { data: allSlips } = await db.from("slips").select("tactic").in("drill_id", history.map((d) => d.id));
-      const done = history.filter((d) => d.ended_at);
-      const belt = beltFor(done.filter((d) => d.ended_safely).map((d) => d.difficulty));
-
-      const tips = await buildTips({
-        scamType: drill.scam_type,
-        difficulty: drill.difficulty,
-        language: drill.language as Language,
+      const { score } = await finishDrill(drill, {
         endedSafely: b.endedSafely,
-        hangupSeconds: b.endedSafely ? b.hangupSeconds : null,
-        slips: slips.map((s) => ({ tactic: s.tactic, secondsIntoCall: s.seconds_into_call })),
-        history: tacticCounts(allSlips ?? []),
+        stoppedEarly: b.stoppedEarly,
+        hangupSeconds: b.hangupSeconds,
       });
-      const report = {
-        ...tips,
-        nextDrill: { scamType: nextScam(done.map((d) => d.scam_type)), difficulty: nextDifficulty(belt) },
-      };
-      await db.from("drills").update({ report }).eq("id", drill.id);
       return Response.json({ ok: true, score });
     }
 

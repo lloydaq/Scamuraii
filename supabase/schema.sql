@@ -46,7 +46,10 @@ create table public.drills (
   stopped_early boolean,
   hangup_seconds int check (hangup_seconds is null or hangup_seconds >= 0),
   score int check (score is null or score between 0 and 100),
-  report jsonb
+  report jsonb,
+  mode text not null default 'tap' check (mode in ('tap','voice')), -- tap-to-reply fallback or live voice call
+  script jsonb,                -- the generated scenario, read by the voice agent's config webhook
+  connected_at timestamptz     -- set when the voice agent joins, so slip times are seconds into the call
 );
 create index drills_elder_id_idx on public.drills (elder_id);
 

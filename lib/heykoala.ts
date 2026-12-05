@@ -23,3 +23,32 @@ export async function synthesize(text: string, language: Language): Promise<Arra
   if (!res.ok) throw new Error(`Hey Koala ${res.status}: ${(await res.text()).slice(0, 300)}`);
   return res.arrayBuffer();
 }
+
+/**
+ * Starts a live voice call. Returns the token the browser uses to join the LiveKit room. The agent then
+ * POSTs to `webhookUrl` to learn how to behave, so that URL must be reachable from the internet.
+ */
+export async function createWebCall(opts: {
+  name: string;
+  identity: string;
+  webhookUrl: string;
+  metadata: Record<string, unknown>;
+}): Promise<{ token: string; roomName: string; agentName: string }> {
+  const key = process.env.HEYKOALA_API_KEY?.trim();
+  const base = (process.env.HEYKOALA_BASE_URL || "https://worker.heykoala.ai").trim().replace(/\/$/, "");
+  if (!key) throw new Error("HEYKOALA_API_KEY is not set");
+
+  const res = await fetch(`${base}/webCall`, {
+    method: "POST",
+    headers: { "X-API-Key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      participant_name: opts.name,
+      participant_identity: opts.identity,
+      webhook_url: opts.webhookUrl,
+      metadata: opts.metadata,
+    }),
+  });
+  if (!res.ok) throw new Error(`Hey Koala ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = await res.json();
+  return { token: data.token, roomName: data.room_name, agentName: data.agent_name };
+}

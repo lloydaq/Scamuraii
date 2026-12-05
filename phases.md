@@ -31,10 +31,15 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [ ] Optional family code word.
 
 ## Phase D: Live voice agent (the brief's core differentiator)
-- [ ] Needs the Hey Koala Web Call integration guide (the PDF from the organiser). The OpenAPI spec does not say what the config webhook must return, how to point the agent at Bedrock, or how tools and events work.
-- [ ] `/api/voice/config`, `/api/voice/events` and tools `log_red_flag` and `end_drill`; LiveKit join from the parent's phone by link or QR.
-- [ ] Two-phase prompt: scammer role with safety rules, then switch to coach on a slip. Kannada quality check with Sarvam.
-- [ ] The tap-to-reply drill stays as the offline fallback.
+- [x] Guide read (`Web Call API — Integration Guide.pdf`) and the provider catalogue checked. Hey Koala has a native `bedrock` LLM provider (this is how the Bedrock rule is met: Claude Haiku 4.5 `global.anthropic.claude-haiku-4-5-20251001-v1:0`), Sarvam STT `saaras:v3` and Sarvam TTS `bulbul:v3` for en-IN, hi-IN and kn-IN.
+- [x] `POST /api/voice/start` writes the script and creates a voice drill, then calls Hey Koala `POST /webCall`. `POST /api/voice/config` is the agent's config webhook (prompt, first message with the fixed practice notice, models, tools, call-event webhook). `POST /api/voice/tools/[tool]` handles `log_red_flag` and `end_drill`. `POST /api/voice/events` closes a drill if the parent just closes the tab.
+- [x] Per-drill HMAC credential (`TOOL_SECRET`) protects the webhook, tools and events. Tested locally with signed and forged requests: forged and unsigned are refused, slips and the end tool write correctly, a second end call and a config call after the end are ignored.
+- [x] Two-phase prompt: unnamed caller from a fictional organisation, then coach on the first slip (reveal it is practice, explain the warning signs, have the parent practise the safe reply), or a warm "well done" if they hang up. Hard rules: no OTP, PIN, Aadhaar, PAN or account numbers, fictional names only, end immediately if the parent sounds distressed.
+- [x] `components/voice-call.tsx` joins the LiveKit room with the microphone and has a large Hang up button. The parent's page offers "Start voice call" or "Practise by tapping instead" (the fallback).
+- [ ] BLOCKED, needs the LiveKit server URL (`NEXT_PUBLIC_LIVEKIT_URL`, a `wss://` address). The guide and API spec do not include it; ask the organiser, or check the Hey Koala email.
+- [ ] Needs `TOOL_SECRET` (any long random string) and `NEXT_PUBLIC_LIVEKIT_URL` set on Vercel. The webhook must be reachable from the internet, so the first real call test has to run on the public production URL (preview URLs sit behind Vercel login).
+- [ ] Real-call test by a person with a microphone: not possible from here. Unknowns to confirm in that test: whether the agent can end the call itself after `end_drill`, what the call-end event payload looks like (it is logged), Kannada voice quality, and latency.
+- [ ] Optional: noise cancellation for noisy rooms (the guide says to turn off the browser's own noise suppression if enabled).
 
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
