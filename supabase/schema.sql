@@ -83,6 +83,8 @@ create table public.calls (
 );
 create index calls_elder_status_idx on public.calls (elder_id, status);
 alter table public.drills add column call_id uuid references public.calls(id) on delete set null;
+-- Migration calls_script: the scenario is written when the child sends the call, so answering starts at once.
+alter table public.calls add column script jsonb;
 alter table public.calls enable row level security;
 
 alter table public.drill_logs enable row level security;

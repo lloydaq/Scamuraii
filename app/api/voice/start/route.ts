@@ -13,7 +13,13 @@ export async function POST(request: Request) {
   const limited = rateLimit(request, "voice", 15); // every call costs real money
   if (limited) return limited;
 
-  if (!process.env.TOOL_SECRET) return bad("Voice calls are not set up yet.", 503);
+  // The live call needs Hey Koala to reach our webhook. Without that, fall back at once instead of
+  // making the parent wait for a call that can never connect.
+  const unavailable = (error: string) => Response.json({ error, fallback: true }, { status: 503 });
+  if (!process.env.TOOL_SECRET) return unavailable("Live calls are not set up yet.");
+  if (/^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|\/|$)/i.test(appUrl(request))) {
+    return unavailable("Live calls only work on the public site.");
+  }
 
   const b = (await request.json().catch(() => null)) ?? {};
   if (typeof b.invite !== "string" || !/^[a-f0-9]{32}$/.test(b.invite)) return bad("Invalid invitation");
@@ -31,7 +37,8 @@ export async function POST(request: Request) {
     // A call sent by the child fixes the scam type and level; otherwise the browser's choice is used.
     const call = await resolveCall(elder.id, b);
     if (!call) return bad("This practice call is no longer available.", 409);
-    const scenario = await generateScenario(call.scamType, elder.language as Language, call.difficulty);
+    // Use the script prepared when the child sent the call; only write one now if it is not ready yet.
+    const scenario = call.script ?? (await generateScenario(call.scamType, elder.language as Language, call.difficulty));
     const { data: drill, error } = await db
       .from("drills")
       .insert({

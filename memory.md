@@ -85,6 +85,12 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Needs in Supabase: anonymous sign-ins on, email confirmation off for the demo. Needs `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the browser.
 - Testing tip: a temporary dev-only route that creates confirmed users with the admin API and signs them in with a separate client (never the shared admin client) gives real tokens for API tests; delete users and the route afterwards.
 
+## Speed notes
+- Answering is fast because `calls.script` is prepared in `/api/me/calls` with `after()` from `next/server` (route `maxDuration = 60`). Start routes use `call.script` and only generate if it is not ready.
+- `/api/voice/start` returns `{fallback: true}` (503) when the live call cannot work: no `TOOL_SECRET`, or `appUrl` is localhost. `VoiceCall` then calls `onFallback()` straight away. On localhost the live call can never connect, because Hey Koala must reach our webhook over the internet.
+- `chatJson` options: `maxTokens`, and `fastest` (OpenRouter `provider: {sort: "latency"}`), used for talk turns.
+- Vercel Hobby keeps runtime logs for 1 hour only (`since` must be under 60m).
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

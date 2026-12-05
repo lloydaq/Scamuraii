@@ -1,6 +1,14 @@
 const BASE_URL = "https://openrouter.ai/api/v1";
 
-export async function chatJson(system: string, user: string): Promise<unknown> {
+/**
+ * `maxTokens` caps the reply: short replies come back faster. `fastest` asks OpenRouter to route to the
+ * lowest-latency provider of the model, for turns of a live conversation.
+ */
+export async function chatJson(
+  system: string,
+  user: string,
+  opts: { maxTokens?: number; fastest?: boolean } = {},
+): Promise<unknown> {
   const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, "");
   if (!key) throw new Error("OPENROUTER_API_KEY is not set");
 
@@ -11,6 +19,8 @@ export async function chatJson(system: string, user: string): Promise<unknown> {
       model: process.env.OPENROUTER_MODEL || "anthropic/claude-haiku-5.5",
       response_format: { type: "json_object" },
       temperature: 0.8,
+      ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
+      ...(opts.fastest ? { provider: { sort: "latency" } } : {}),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },

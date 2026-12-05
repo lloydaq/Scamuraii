@@ -1,10 +1,14 @@
+import { after } from "next/server";
 import { requireUser, unauthorized } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { DIFFICULTIES, SCAM_TYPES } from "@/lib/scenario";
+import { DIFFICULTIES, SCAM_TYPES, generateScenario, type Difficulty, type Language, type ScamType } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_WAITING = 3;
+
+// Writing the script in the background can take a while; give it room after the response is sent.
+export const maxDuration = 60;
 
 // The child sends a practice call to one of their parents. Only these calls ring on the parent's phone.
 export async function POST(request: Request) {
@@ -29,7 +33,7 @@ export async function POST(request: Request) {
     // The parent must belong to this child's family.
     const { data: elder } = await db
       .from("elders")
-      .select("id, family_id, families!inner(owner_id)")
+      .select("id, family_id, language, families!inner(owner_id)")
       .eq("id", b.parentId)
       .eq("families.owner_id", user.id)
       .maybeSingle();
@@ -53,6 +57,20 @@ export async function POST(request: Request) {
       .select("id")
       .single();
     if (error) throw error;
+
+    // Write the scenario now, after replying, so the parent's call starts the moment they answer.
+    after(async () => {
+      try {
+        const script = await generateScenario(
+          b.scamType as ScamType,
+          elder.language as Language,
+          b.difficulty as Difficulty,
+        );
+        await db.from("calls").update({ script }).eq("id", call.id).is("script", null);
+      } catch (e) {
+        console.error("Could not prepare the script in advance:", e instanceof Error ? e.message : e);
+      }
+    });
     return Response.json({ id: call.id });
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
