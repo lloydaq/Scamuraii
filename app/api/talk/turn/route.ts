@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   try {
     const db = admin();
-    const { data: elder } = await db.from("elders").select("id").eq("invite_token", b.invite).maybeSingle();
+    const { data: elder } = await db.from("elders").select("id, call_name").eq("invite_token", b.invite).maybeSingle();
     if (!elder) return bad("Invitation not found", 404);
     const { data: drill } = await db
       .from("drills")
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       callerTurns >= MAX_CALLER_TURNS
         ? " This call has gone on long enough: give the PROPER ENDING now and set end."
         : "";
-    const system = talkPrompt(drill.script as Scenario, drill.language as Language);
+    const system = talkPrompt(drill.script as Scenario, drill.language as Language, elder.call_name);
     const user =
       `Conversation so far:\n${transcript || "(the call has just started)"}\n\n` +
       `Your turns so far: ${callerTurns}. Slips recorded so far: ${slipsSoFar}. ${phase}${wrapUp}\n` +

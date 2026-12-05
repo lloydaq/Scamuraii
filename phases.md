@@ -73,6 +73,12 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Tested end to end in English and one Kannada turn (throwaway users, deleted).
 - [ ] Talk-mode replies still take about 3 to 5 s each (model time). The live Hey Koala call is the fast path, and the live site's logs show calls are still falling back to talk mode, so `TOOL_SECRET` is most likely still missing on Vercel.
 
+## Phase I: Ringing, profile and caller name (branch fix/ringing-profile-callname)
+- [x] Opening the parent's page rang by itself: a call stuck as "started" (from the earlier cut-off bug) counted as ringing. Now only "pending" calls ring; unanswered calls older than 1 hour and calls abandoned part-way (over 20 minutes) become "missed" (`expireStaleCalls` in `lib/calls.ts`, run when the parent's page checks and when the child sends). The child sees "Missed". Stale calls no longer block sending a new one.
+- [x] Header shows "Profile" (with the first letter of the email) instead of "Log in" once the family member is logged in, and stays in step on log in and out (`components/account-link.tsx`).
+- [x] "What should the caller call them?" is required when adding a parent and can be changed on the family page (`PATCH /api/me/parents/[id]`). The name goes into the prepared script and both the live agent and talk mode prompts, which must use exactly it and no other family title. Tested: a relative-in-trouble call named "Ajji" said "Ajji, it's me, your grandson" and never "Grandma" or "Appa". Quotes and brackets are stripped from the name before it reaches the AI.
+- [ ] Parents added before this change have no caller name; the family page asks for one (the caller is polite without a name until then).
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

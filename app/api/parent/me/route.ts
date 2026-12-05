@@ -1,5 +1,6 @@
 import { requireUser, unauthorized } from "@/lib/auth";
 import { summarize, type DrillRow, type SlipRow } from "@/lib/dashboard";
+import { expireStaleCalls } from "@/lib/calls";
 import { rateLimit } from "@/lib/rate-limit";
 import { admin } from "@/lib/supabase";
 
@@ -18,13 +19,15 @@ export async function GET(request: Request) {
       .eq("user_id", user.id)
       .maybeSingle();
     if (!elder) return Response.json({ linked: false });
+    // Old unanswered calls and abandoned ones are missed: opening this page must not ring for them.
+    await expireStaleCalls(elder.id);
 
     const [{ data: calls }, { data: drills }] = await Promise.all([
       db
         .from("calls")
         .select("id, scam_type, difficulty, status, created_at")
         .eq("elder_id", elder.id)
-        .in("status", ["pending", "started"])
+        .eq("status", "pending") // only calls that are waiting to be answered ring
         .order("created_at"),
       db.from("drills").select("*").eq("elder_id", elder.id),
     ]);

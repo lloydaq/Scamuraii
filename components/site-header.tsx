@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AccountLink } from "@/components/account-link";
 import { Enso } from "@/components/enso";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -26,12 +27,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <Link
-            href="/login"
-            className="inline-flex h-11 items-center rounded-xl border border-border px-4 text-base font-medium hover:bg-secondary"
-          >
-            Log in
-          </Link>
+          <AccountLink />
           <ThemeToggle />
         </div>
       </div>

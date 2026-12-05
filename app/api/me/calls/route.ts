@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { requireUser, unauthorized } from "@/lib/auth";
+import { expireStaleCalls } from "@/lib/calls";
 import { rateLimit } from "@/lib/rate-limit";
 import { DIFFICULTIES, SCAM_TYPES, generateScenario, type Difficulty, type Language, type ScamType } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
@@ -33,11 +34,13 @@ export async function POST(request: Request) {
     // The parent must belong to this child's family.
     const { data: elder } = await db
       .from("elders")
-      .select("id, family_id, language, families!inner(owner_id)")
+      .select("id, family_id, language, call_name, families!inner(owner_id)")
       .eq("id", b.parentId)
       .eq("families.owner_id", user.id)
       .maybeSingle();
     if (!elder) return Response.json({ error: "Parent not found" }, { status: 404 });
+    // Old unanswered or abandoned calls are missed and must not block a new one.
+    await expireStaleCalls(elder.id);
 
     const { count } = await db
       .from("calls")
@@ -65,6 +68,7 @@ export async function POST(request: Request) {
           b.scamType as ScamType,
           elder.language as Language,
           b.difficulty as Difficulty,
+          elder.call_name,
         );
         await db.from("calls").update({ script }).eq("id", call.id).is("script", null);
       } catch (e) {

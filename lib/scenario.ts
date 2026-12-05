@@ -42,6 +42,7 @@ const SYSTEM = `You write short, fictional, interactive scam-call scripts used O
 Hard rules:
 - Use only fictional organisation names such as "SafeBank Demo", "QuickParcel Demo", "Central Cyber Bureau". Never name a real bank, government body (CBI, RBI, police, courts, tax or telecom authorities), courier, or real person.
 - The caller is unnamed: never give the caller a personal name, only a fictional organisation and department.
+- How to address the listener: if the request gives an "Address the listener as" line, use exactly that every time the caller speaks to them, and never call them by any other name or family title (such as Appa, Amma, Grandma or uncle). Without one, address them politely without a name.
 - The caller must NEVER ask for a real OTP, PIN, card number, CVV, password, Aadhaar, PAN or account number, and must not ask the listener to state specific personal details (name, date of birth, account or ID numbers). Keep requests general, such as "complete the verification" or "follow my instructions". The caller may pressure with urgency, fear, authority, secrecy or payment demands.
 - Write every spoken line, reply and coaching text entirely in the requested language, in natural spoken style. Keep every caller line and reaction under 250 characters.
 - Respond with JSON only, matching exactly:
@@ -109,8 +110,15 @@ export function validateScenario(raw: unknown, language: Language): Scenario {
   };
 }
 
-export async function generateScenario(scamType: ScamType, language: Language, difficulty: Difficulty) {
-  const user = `Scam type: ${SCAM_TYPES[scamType]}\nLanguage: ${LANGUAGES[language]}\nDifficulty: ${difficulty}`;
+export async function generateScenario(
+  scamType: ScamType,
+  language: Language,
+  difficulty: Difficulty,
+  callName?: string | null,
+) {
+  const user =
+    `Scam type: ${SCAM_TYPES[scamType]}\nLanguage: ${LANGUAGES[language]}\nDifficulty: ${difficulty}` +
+    (callName ? `\nAddress the listener as: "${callName}"` : "");
   // One retry: the model occasionally returns malformed or rejected output.
   try {
     return validateScenario(await chatJson(SYSTEM, user), language);
