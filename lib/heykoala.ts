@@ -2,12 +2,15 @@
 import type { Language } from "./scenario";
 
 const PROVIDER = "sarvam";
-const MODEL = "bulbul:v3";
-const VOICES: Record<Language, { voice: string; language: string }> = {
-  en: { voice: "shubh", language: "en-IN" },
-  hi: { voice: "shubh", language: "hi-IN" },
-  kn: { voice: "shubh", language: "kn-IN" },
+/** Sarvam's low-latency model. Its voices are per language, so each language has its own caller voice. */
+export const TTS_MODEL = "bulbul:v4-flash";
+export const CALLER_VOICE: Record<Language, { voice: string; language: string }> = {
+  en: { voice: "deven_en_conversation", language: "en-IN" },
+  hi: { voice: "amit_hi_conversational", language: "hi-IN" },
+  kn: { voice: "chetan_kn_conversation", language: "kn-IN" },
 };
+const MODEL = TTS_MODEL;
+const VOICES = CALLER_VOICE;
 
 /** Returns MP3 audio for `text`. Nothing is stored. */
 export async function synthesize(text: string, language: Language): Promise<ArrayBuffer> {

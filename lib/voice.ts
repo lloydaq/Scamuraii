@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { CALLER_VOICE, TTS_MODEL } from "./heykoala";
 import { LANGUAGES, TACTICS, type Language, type Scenario } from "./scenario";
 
 // Live voice drills. Hey Koala's agent calls our config webhook when a call starts, then our tool
@@ -44,7 +45,7 @@ function systemPrompt(scenario: Scenario, language: Language): string {
   const name = LANGUAGES[language];
   return `You are playing a SCAM CALLER in a consented, fictional practice drill ("a scam fire drill") for an elderly person in India. The person has agreed to this in advance. It is training only: the goal is to build their reflex to hang up under pressure.
 
-LANGUAGE: Speak only in ${name}. Write Hindi in Devanagari and Kannada in Kannada script, never romanised, so the voice reads it correctly. Use short spoken sentences, one to three per turn, with natural pauses. Never use lists, markdown, stage directions or sound effects. Speak slowly and clearly.
+LANGUAGE: Speak only in ${name}. Write Hindi in Devanagari and Kannada in Kannada script, never romanised, so the voice reads it correctly. Keep every turn to one or two short spoken sentences, like a real phone call; shorter replies come back faster. Never use lists, markdown, stage directions or sound effects. Speak slowly and clearly.
 
 PHASE 1, THE CALLER. You are an unnamed caller from the fictional organisation named in the storyline below. Follow the storyline loosely, one pressure tactic at a time, reacting to what the person says. If they ask questions, answer vaguely and keep pressing. Keep the pressure realistic but never abusive: no insults, no profanity, no threats of violence.
 Storyline (tactic in brackets):
@@ -74,7 +75,7 @@ export function talkPrompt(scenario: Scenario, language: Language): string {
   const coaching = scenario.redFlags.map((f) => `  - ${f.flag} Safe response: ${f.safeResponse}`).join("\n");
   return `You are playing a SCAM CALLER in a consented, fictional practice drill ("a scam fire drill") for an elderly person in India. They agreed to this in advance. It is training only: the goal is to build their reflex to hang up under pressure. You answer one turn at a time.
 
-LANGUAGE: Speak only in ${LANGUAGES[language]}. Write Hindi in Devanagari and Kannada in Kannada script, never romanised. One to three short spoken sentences per turn. No lists, markdown, labels like "Caller:", stage directions or sound effects. The text is read aloud, and the person's words reach you through speech recognition, so they may be slightly garbled: be forgiving.
+LANGUAGE: Speak only in ${LANGUAGES[language]}. Write Hindi in Devanagari and Kannada in Kannada script, never romanised. One or two short spoken sentences per turn, like a real phone call. No lists, markdown, labels like "Caller:", stage directions or sound effects. The text is read aloud, and the person's words reach you through speech recognition, so they may be slightly garbled: be forgiving.
 
 PHASE 1, THE CALLER. You are an unnamed caller from the fictional organisation named in the storyline. Follow the storyline loosely, one pressure tactic at a time, reacting to what the person says. If they ask questions, answer vaguely and keep pressing. Never abusive: no insults, profanity or threats of violence.
 Storyline (tactic in brackets):
@@ -114,7 +115,10 @@ export function buildAgentConfig(opts: { scenario: Scenario; language: Language;
       provider: "bedrock",
       config: { model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", temperature: 0.4 },
     },
-    tts_config: { provider: "sarvam", config: { model: "bulbul:v3", target_language_code: speech, speaker: "shubh" } },
+    tts_config: {
+      provider: "sarvam",
+      config: { model: TTS_MODEL, target_language_code: speech, speaker: CALLER_VOICE[language].voice },
+    },
     tools: [
       {
         name: "log_red_flag",
@@ -159,20 +163,20 @@ export function buildAgentConfig(opts: { scenario: Scenario; language: Language;
     ],
     // The practice notice must be heard in full, so the parent cannot talk over it.
     uninterruptible_greeting: true,
-    // Elderly speakers pause and speak slowly: wait a little longer before the caller replies.
+    // Close to the guide's defaults: answers quickly, with a little extra silence allowed for slower speakers.
     vad_config: {
-      min_silence_duration: 0.8,
+      min_silence_duration: 0.6,
       activation_threshold: 0.5,
       min_speech_duration: 0.05,
       prefix_padding_duration: 0.5,
-      min_endpointing_delay: 0.5,
-      max_endpointing_delay: 2.0,
+      min_endpointing_delay: 0.3,
+      max_endpointing_delay: 1.5,
       min_interruption_duration: 0.5,
       min_interruption_words: 0,
       resume_false_interruption: true,
       false_interruption_timeout: 0.9,
     },
-    thinking_sound: false,
+    thinking_sound: true,
     background_sound: false,
     max_call_duration: 360,
     max_silence_seconds: 40,
