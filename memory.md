@@ -121,3 +121,4 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Hindi and Kannada output has not been reviewed by a native speaker yet.
 - Early scripts used a first name for the caller and named personal-detail fields; fixed in the prompt (unnamed caller, no named fields). Model output once included "Caller:" labels and narration that the voice would read aloud; `spoken()` in `lib/scenario.ts` strips them.
 - Working agreement: after each phase, update both `phases.md` and `memory.md` before reporting done.
+- Ringing (parent phone): browsers only play sound after a tap, so `lib/ringtone.ts` uses one shared `<audio>` element unlocked by the parent's first tap ("Turn on ringing" or any tap on `/parent`) and reused for every call. Never create a fresh audio player per call, and never close the unlocked one. A locked phone or closed tab cannot ring.

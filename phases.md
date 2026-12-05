@@ -87,6 +87,12 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Demo script: `docs/demo-script.md` (checklist for tonight, 20-minute run of show, likely questions, what to do if something breaks).
 - [ ] Not tested: Kannada and Hindi on the real live Hey Koala call (Sarvam speech-to-text), and Chrome's speech recognition for Kannada in talk mode. Native-speaker review still open.
 
+## Phase K: Ringing sound on the parent's phone (branch claude/amazing-noether-t187mh)
+- [x] Fixed: no sound when a call arrived on the parent's phone. The old ringtone made a new Web Audio context for each call, outside any tap, which phones keep muted; "Turn on ringing" also closed its context at once, throwing the permission away; and iPhone mutes Web Audio on the silent switch.
+- [x] Now `lib/ringtone.ts` generates the ring as a WAV loop and plays it through one shared `<audio>` element that a tap unlocks once and every later call reuses (it also rings with the iPhone silent switch on). "Turn on ringing" plays one short test ring; any tap on the parent page also unlocks sound; vibration repeats with each ring on Android. The parent page keeps the screen awake (Wake Lock) while waiting.
+- [x] Checked in Chromium: the WAV plays, the test ring stops after 1.5 s, a call arriving later with no tap rings with sound, hang-up stops it, a second call rings again. `npm run build` and lint pass.
+- [ ] Not yet heard on a real iPhone and Android phone. A locked phone or a closed tab cannot ring: the page must stay open (the screen lock keeps it on).
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

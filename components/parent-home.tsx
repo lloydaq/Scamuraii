@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Enso } from "@/components/enso";
 import { IncomingCall } from "@/components/incoming-call";
 import { TalkCall } from "@/components/talk-call";
 import { Button } from "@/components/ui/button";
 import { VoiceCall } from "@/components/voice-call";
-import { createRingtone, type Ringtone } from "@/lib/ringtone";
+import { createRingtone, unlockRingtone, type Ringtone } from "@/lib/ringtone";
 import type { Difficulty, Language, ScamType } from "@/lib/scenario";
 import { authFetch } from "@/lib/supabase-browser";
 
@@ -40,6 +40,48 @@ export function ParentHome() {
   const [handled, setHandled] = useState<string[]>([]);
   // Browsers only play sound after a tap on the page, so the parent turns ringing on once.
   const [ringingOn, setRingingOn] = useState(false);
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  // Keeps the screen awake while waiting, so the page is still running when a call arrives.
+  const wakeLock = useRef<WakeLockSentinel | null>(null);
+
+  const keepScreenOn = useCallback(async () => {
+    if (document.hidden || wakeLock.current) return;
+    try {
+      const lock = await navigator.wakeLock?.request("screen");
+      if (!lock) return;
+      wakeLock.current = lock;
+      lock.addEventListener("release", () => {
+        wakeLock.current = null;
+      });
+    } catch {
+      // Not supported or not allowed (for example in battery saver): ringing still works while the screen is on.
+    }
+  }, []);
+
+  async function turnOnRinging() {
+    // This tap is what lets the phone ring with sound later. The parent hears one short ring as a check.
+    const ok = await unlockRingtone({ preview: true });
+    setSoundBlocked(!ok);
+    setRingingOn(ok);
+    void keepScreenOn();
+  }
+
+  // The browser drops the screen lock when the page is hidden; take it again when the parent comes back.
+  useEffect(() => {
+    if (!ringingOn) return;
+    const onVisible = () => {
+      if (!document.hidden) void keepScreenOn();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [ringingOn, keepScreenOn]);
+
+  useEffect(
+    () => () => {
+      void wakeLock.current?.release().catch(() => {});
+    },
+    [],
+  );
 
   const load = useCallback(async () => {
     const res = await authFetch("parent", "/api/parent/me");
@@ -133,27 +175,32 @@ export function ParentHome() {
   }
 
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center gap-5 px-6 py-16 text-center">
+    <div
+      className="mx-auto flex max-w-md flex-col items-center gap-5 px-6 py-16 text-center"
+      // Any tap on this page also unlocks the ringtone, in case the parent never presses the button.
+      onPointerDown={() => void unlockRingtone()}
+    >
       <Enso className="size-28 text-primary" />
       <h1 className="text-4xl font-semibold text-primary">Namaste, {me.alias}</h1>
       <p className="text-xl text-muted-foreground">
-        No practice calls right now. When your family sends one, it will ring here. Keep this page open.
+        No practice calls right now. When your family sends one, it will ring here. Keep this page open and the
+        volume up.
       </p>
       {!ringingOn ? (
-        <Button
-          size="lg"
-          className="h-16 w-full rounded-xl text-xl"
-          onClick={() => {
-            // This tap is what lets the phone ring with sound later.
-            const test = createRingtone();
-            test.stop();
-            setRingingOn(true);
-          }}
-        >
-          Turn on ringing
-        </Button>
+        <>
+          <Button size="lg" className="h-16 w-full rounded-xl text-xl" onClick={turnOnRinging}>
+            Turn on ringing
+          </Button>
+          {soundBlocked && (
+            <p role="alert" className="font-medium text-risk">
+              This phone did not allow sound. Turn the volume up and tap the button again.
+            </p>
+          )}
+        </>
       ) : (
-        <p className="font-medium text-safe">Ringing is on. Your phone will ring when a call arrives.</p>
+        <p className="font-medium text-safe">
+          Ringing is on. You should have heard a short ring. Your phone will ring when a call arrives.
+        </p>
       )}
       <p className="rounded-full border border-border px-4 py-1 text-base">
         {me.belt} belt · {me.drillsDone ?? 0} practice {me.drillsDone === 1 ? "call" : "calls"} done
