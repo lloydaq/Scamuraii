@@ -18,6 +18,11 @@ Consented, realistic scam-call drills for India's elderly in Kannada, Hindi and 
 2. The parent opens their link `/join/<invite>` on their phone, sees a greeting, their belt level and a suggested scenario, and agrees again before the call. The call is clearly marked as practice and can be stopped at any time.
 3. During the call, each risky reply is a **slip**. It appears on the family dashboard within a few seconds, with the time into the call and the pressure tactic (authority, fear, secrecy, urgency, payment, links). The dashboard shows drills done, hang-up time and trend, the weak-spot tactic, the belt (White, Orange, Green, Black), a suggested harder next drill, and an AI report with tips for the family and for the parent.
 
+**With accounts** (recommended)
+1. The family member logs in at `/login` (email and password), adds a parent on `/home` (alias, language, consent) and links the parent's phone by QR code or link (`/link/<invite>`; the parent agrees once, no password).
+2. The family member picks a scam type and level and taps **Send call**. It rings on the parent's phone (`/parent`) as an incoming practice call; only calls the family sent can appear there.
+3. The result comes back to `/home`: slips with times, pass or not, score, hang-up time, weak spot, belt, and tips for the family and for the parent.
+
 **For anyone** `/drill` is a one-off practice call with no family link. It only logs anonymous metadata.
 
 **Under the hood**
@@ -58,6 +63,7 @@ Set these in `.env.local`. It is gitignored: never commit it and never share the
 | `HEYKOALA_BASE_URL` | `https://worker.heykoala.ai` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL (for drill logging) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key, used only on the server to read and write drill data |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase public key (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), used in the browser only to log in |
 | `TOOL_SECRET` | Any long random string. Signs the per-call credentials for the live voice webhook and tools |
 | `APP_URL` | Optional. The public address Hey Koala should call back, if it differs from the site's own address |
 

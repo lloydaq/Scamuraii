@@ -27,6 +27,7 @@ export type DrillRow = {
   mode: "tap" | "voice";
   script: unknown;
   connected_at: string | null;
+  call_id: string | null;
 };
 export type SlipRow = {
   id: string;

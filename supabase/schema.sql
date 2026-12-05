@@ -65,6 +65,26 @@ create table public.slips (
 );
 create index slips_drill_id_idx on public.slips (drill_id);
 
+-- Accounts (migration accounts_and_calls): a child's login owns their family; a parent's phone is an
+-- anonymous login linked once, with their consent time; calls are what the child sends to a parent.
+alter table public.families add column owner_id uuid unique references auth.users(id) on delete cascade;
+alter table public.elders
+  add column user_id uuid unique references auth.users(id) on delete set null,
+  add column consented_at timestamptz;
+create table public.calls (
+  id uuid primary key default gen_random_uuid(),
+  elder_id uuid not null references public.elders(id) on delete cascade,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  scam_type text not null check (scam_type in ('kyc','parcel','relative','arrest')),
+  difficulty text not null check (difficulty in ('easy','medium','hard')),
+  status text not null default 'pending' check (status in ('pending','started','done','declined','cancelled')),
+  drill_id uuid references public.drills(id) on delete set null
+);
+create index calls_elder_status_idx on public.calls (elder_id, status);
+alter table public.drills add column call_id uuid references public.calls(id) on delete set null;
+alter table public.calls enable row level security;
+
 alter table public.drill_logs enable row level security;
 alter table public.families enable row level security;
 alter table public.elders enable row level security;

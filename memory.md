@@ -77,6 +77,14 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - A teammate merged PR #4 (lantern theme, dark mode via next-themes, brief content on the landing page, `lib/brief.ts`). Start new work from `origin/main`.
 - If the user's own `npm run dev` is on port 3000, use it instead of starting another, and do not run `next build` at the same time.
 
+## Accounts (built on branch feat/accounts)
+- Decisions by the user: parent links their phone once with no password (Supabase anonymous sign-in); child uses email and password.
+- Browser Supabase is used only to log in (`lib/supabase-browser.ts`, separate storage keys `scamuraii-child` and `scamuraii-parent`, so both roles work on one laptop). Every data call goes to our API with the access token; `lib/auth.ts` verifies it with the service client. No RLS policies needed.
+- Data: `families.owner_id` (child), `elders.user_id` and `elders.consented_at` (parent phone), `calls` table (pending, started, done, declined, cancelled), `drills.call_id`. `lib/calls.ts` `resolveCall` makes a sent call fix the scam type and level; `finishDrill` marks the call done.
+- Pages: `/login`, `/home` (child), `/link/[invite]` (parent links once), `/parent` (parent phone; rings on a new call). The older secret-link pages `/family`, `/family/[token]` and `/join/[invite]` still work.
+- Needs in Supabase: anonymous sign-ins on, email confirmation off for the demo. Needs `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the browser.
+- Testing tip: a temporary dev-only route that creates confirmed users with the admin API and signs them in with a separate client (never the shared admin client) gives real tokens for API tests; delete users and the route afterwards.
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

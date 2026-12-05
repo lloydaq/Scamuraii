@@ -8,7 +8,7 @@ import type { Difficulty, Language, ScamType, Tactic } from "@/lib/scenario";
 import { TACTICS } from "@/lib/scenario";
 
 type Slip = { tactic: Tactic; seconds: number; text: string };
-type Drill = {
+export type Drill = {
   id: string;
   scamType: ScamType;
   difficulty: Difficulty;
@@ -40,7 +40,7 @@ type Parent = {
 };
 
 const LANGUAGE_NAME: Record<Language, string> = { en: "English", hi: "Hindi", kn: "Kannada" };
-const BELT_STYLE: Record<Belt, string> = {
+export const BELT_STYLE: Record<Belt, string> = {
   White: "border border-border bg-card text-foreground",
   Orange: "bg-[#a4601c] text-white",
   Green: "bg-safe text-white",
@@ -49,7 +49,7 @@ const BELT_STYLE: Record<Belt, string> = {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-function Stat({ value, label, note }: { value: string; label: string; note?: string }) {
+export function Stat({ value, label, note }: { value: string; label: string; note?: string }) {
   return (
     <div>
       <p className="font-heading text-3xl font-semibold tabular-nums text-primary">{value}</p>
@@ -59,7 +59,7 @@ function Stat({ value, label, note }: { value: string; label: string; note?: str
   );
 }
 
-function TacticBars({ counts }: { counts: Counts }) {
+export function TacticBars({ counts }: { counts: Counts }) {
   const max = Math.max(1, ...TACTICS.map((t) => counts[t]));
   return (
     <ul className="flex flex-col gap-2" aria-label="Slips by pressure tactic">
@@ -79,7 +79,7 @@ function TacticBars({ counts }: { counts: Counts }) {
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
@@ -96,7 +96,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-function DrillPanel({ drill, lang }: { drill: Drill; lang: Language }) {
+export function DrillPanel({ drill, lang }: { drill: Drill; lang: Language }) {
   const title = `${SCAM_LABEL[drill.scamType]}, ${drill.difficulty}`;
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">

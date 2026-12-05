@@ -75,7 +75,7 @@ export default function Home() {
             </p>
             <div className="flex flex-col items-start gap-3">
               <div className="flex flex-wrap gap-3">
-                <Link href="/family" className={buttonVariants({ size: "lg", className: "h-14 rounded-xl px-8 text-lg" })}>
+                <Link href="/login" className={buttonVariants({ size: "lg", className: "h-14 rounded-xl px-8 text-lg" })}>
                   Set up calls for my parents
                 </Link>
                 <Link

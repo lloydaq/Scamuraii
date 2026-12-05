@@ -1,7 +1,8 @@
 import { appUrl } from "@/lib/app-url";
 import { createWebCall } from "@/lib/heykoala";
 import { rateLimit } from "@/lib/rate-limit";
-import { DIFFICULTIES, SCAM_TYPES, generateScenario, type Difficulty, type Language, type ScamType } from "@/lib/scenario";
+import { attachDrill, resolveCall } from "@/lib/calls";
+import { generateScenario, type Language } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 import { signDrill } from "@/lib/voice";
 
@@ -16,7 +17,6 @@ export async function POST(request: Request) {
 
   const b = (await request.json().catch(() => null)) ?? {};
   if (typeof b.invite !== "string" || !/^[a-f0-9]{32}$/.test(b.invite)) return bad("Invalid invitation");
-  if (!Object.hasOwn(SCAM_TYPES, b.scamType) || !DIFFICULTIES.includes(b.difficulty)) return bad("Invalid drill");
 
   const db = admin();
   const { data: elder } = await db
@@ -28,20 +28,25 @@ export async function POST(request: Request) {
 
   try {
     // The caller's storyline and the coaching points are written now, so the config webhook is fast.
-    const scenario = await generateScenario(b.scamType as ScamType, elder.language as Language, b.difficulty as Difficulty);
+    // A call sent by the child fixes the scam type and level; otherwise the browser's choice is used.
+    const call = await resolveCall(elder.id, b);
+    if (!call) return bad("This practice call is no longer available.", 409);
+    const scenario = await generateScenario(call.scamType, elder.language as Language, call.difficulty);
     const { data: drill, error } = await db
       .from("drills")
       .insert({
         elder_id: elder.id,
-        scam_type: b.scamType,
+        scam_type: call.scamType,
+        call_id: call.callId,
         language: elder.language,
-        difficulty: b.difficulty,
+        difficulty: call.difficulty,
         mode: "voice",
         script: scenario,
       })
       .select("id")
       .single();
     if (error) throw error;
+    await attachDrill(call.callId, drill.id);
 
     try {
       const call = await createWebCall({
