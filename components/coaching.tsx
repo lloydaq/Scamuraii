@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Check, ShieldAlert, TriangleAlert } from "lucide-react";
 import type { Language, Scenario } from "@/lib/scenario";
 
 export type DrillPick = { text: string; safe: boolean };
@@ -71,48 +71,65 @@ export function Coaching({
   const t = TEXT[language];
   const endedSafely = picks.some((p) => p.safe);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl">{t.title}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-lg leading-relaxed">
-        {picks.length > 0 && (
-          <div className="rounded-lg border p-4">
-            <p className="mb-2 text-sm font-semibold uppercase text-muted-foreground">{t.recapTitle}</p>
-            <ul className="flex flex-col gap-2">
-              {picks.map((p, i) => (
-                <li key={i}>
-                  <span className="mr-2 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold">
+    <section lang={language} aria-labelledby="coaching-title" className="flex flex-col gap-8">
+      <h2 id="coaching-title" className="text-3xl font-semibold text-primary">
+        {t.title}
+      </h2>
+
+      {picks.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h3 className="text-xl font-semibold">{t.recapTitle}</h3>
+          <ul className="flex flex-col gap-2">
+            {picks.map((p, i) => (
+              <li key={i} className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3">
+                {p.safe ? (
+                  <Check aria-hidden="true" className="mt-1 size-5 shrink-0 text-safe" />
+                ) : (
+                  <TriangleAlert aria-hidden="true" className="mt-1 size-5 shrink-0 text-risk" />
+                )}
+                <div>
+                  <p className={p.safe ? "font-semibold text-safe" : "font-semibold text-risk"}>
                     {p.safe ? t.safe : t.risky}
-                  </span>
-                  {p.text}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 font-medium">{endedSafely ? t.wellDone : t.tryAgain}</p>
-          </div>
-        )}
-        <ol className="flex flex-col gap-4">
-          {scenario.redFlags.map((f, i) => (
-            <li key={i} className="rounded-lg border p-4">
-              <p className="font-semibold">
-                <span className="mb-1 block text-sm uppercase text-muted-foreground">{t.warning}</span>
-                {f.flag}
-              </p>
-              <p className="mt-3">
-                <span className="mb-1 block text-sm font-semibold uppercase text-muted-foreground">
-                  {t.action}
-                </span>
-                {f.safeResponse}
-              </p>
-            </li>
-          ))}
-        </ol>
-        <div className="rounded-lg bg-muted p-4 font-medium">
-          <span className="mb-1 block text-sm uppercase text-muted-foreground">{t.reminderTitle}</span>
-          {t.reminder}
+                  </p>
+                  <p>{p.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className={endedSafely ? "font-medium text-safe" : "font-medium"}>
+            {endedSafely ? t.wellDone : t.tryAgain}
+          </p>
         </div>
-      </CardContent>
-    </Card>
+      )}
+
+      <ol className="flex flex-col divide-y divide-border border-y border-border">
+        {scenario.redFlags.map((f, i) => (
+          <li key={i} className="grid gap-3 py-5">
+            <div className="flex items-start gap-3">
+              <TriangleAlert aria-hidden="true" className="mt-1 size-5 shrink-0 text-risk" />
+              <div>
+                <p className="text-base text-muted-foreground">{t.warning}</p>
+                <p className="font-semibold">{f.flag}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <Check aria-hidden="true" className="mt-1 size-5 shrink-0 text-safe" />
+              <div>
+                <p className="text-base text-muted-foreground">{t.action}</p>
+                <p>{f.safeResponse}</p>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      <div className="flex items-start gap-3 rounded-xl border-l-4 border-safe bg-card px-4 py-4">
+        <ShieldAlert aria-hidden="true" className="mt-1 size-6 shrink-0 text-safe" />
+        <div>
+          <p className="font-heading text-lg font-semibold">{t.reminderTitle}</p>
+          <p>{t.reminder}</p>
+        </div>
+      </div>
+    </section>
   );
 }

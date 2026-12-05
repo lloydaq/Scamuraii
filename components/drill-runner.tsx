@@ -1,36 +1,41 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Coaching, type DrillPick } from "@/components/coaching";
+import { Enso } from "@/components/enso";
 import { Label } from "@/components/ui/label";
+import { OptionGroup } from "@/components/option-group";
 import type { Choice, Difficulty, Language, ScamType, Scenario } from "@/lib/scenario";
 
 type Phase = "setup" | "loading" | "playing" | "done";
 type Line = { kind: "notice" | "caller" | "user"; text: string };
 
-const SCAM_OPTIONS: { value: ScamType; label: string }[] = [
-  { value: "kyc", label: "Fake KYC update" },
-  { value: "parcel", label: "Fake parcel delivery fee" },
-  { value: "relative", label: "Fake relative in trouble" },
+const SCAM_OPTIONS: { value: ScamType; label: string; hint: string }[] = [
+  { value: "arrest", label: "Digital arrest call", hint: "A fake officer says you are under “digital arrest” and must stay on the call." },
+  { value: "kyc", label: "KYC update call", hint: "Says your bank account will be blocked unless you verify it." },
+  { value: "parcel", label: "Parcel fee call", hint: "Says a parcel is held until you pay a small fee." },
+  { value: "relative", label: "Relative in trouble", hint: "A “grandchild” or “nephew” says they urgently need money." },
 ];
-const LANGUAGE_OPTIONS: { value: Language; label: string }[] = [
-  { value: "en", label: "English" },
-  { value: "hi", label: "हिन्दी (Hindi)" },
-  { value: "kn", label: "ಕನ್ನಡ (Kannada)" },
+const LANGUAGE_OPTIONS: { value: Language; label: string; lang: string }[] = [
+  { value: "en", label: "English", lang: "en" },
+  { value: "hi", label: "हिन्दी", lang: "hi" },
+  { value: "kn", label: "ಕನ್ನಡ", lang: "kn" },
 ];
-const DIFFICULTY_OPTIONS: Difficulty[] = ["easy", "medium", "hard"];
+const DIFFICULTY_OPTIONS: { value: Difficulty; label: string; hint: string }[] = [
+  { value: "easy", label: "Easy", hint: "Obvious signs" },
+  { value: "medium", label: "Medium", hint: "Sounds convincing" },
+  { value: "hard", label: "Hard", hint: "Calm and subtle" },
+];
 
-const PROMPT: Record<Language, string> = {
+const YOUR_TURN: Record<Language, string> = {
   en: "How do you reply?",
   hi: "आप क्या जवाब देंगे?",
   kn: "ನೀವು ಏನು ಉತ್ತರಿಸುತ್ತೀರಿ?",
 };
 
-const selectClass =
-  "h-12 w-full rounded-lg border border-input bg-background px-3 text-lg outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const RATE_LIMIT_MESSAGE = "Too many practice calls just now. Please wait a few minutes and try again.";
 
 async function fetchAudio(text: string, language: Language): Promise<string> {
   const res = await fetch("/api/tts", {
@@ -38,9 +43,31 @@ async function fetchAudio(text: string, language: Language): Promise<string> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, language }),
   });
-  if (!res.ok) throw new Error("Could not load the voice");
+  if (res.status === 429) throw new Error(RATE_LIMIT_MESSAGE);
+  if (!res.ok) throw new Error("The caller's voice could not be loaded. Please try again.");
   return URL.createObjectURL(await res.blob());
 }
+
+/** Wall-clock milliseconds; a plain function so event handlers can time the call. */
+function nowMs(): number {
+  return Date.now();
+}
+
+/** Sends a drill event for a parent who joined by invite. Failures never disturb the drill. */
+function postDrill(invite: string, body: object): Promise<Response> {
+  return fetch("/api/drill", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ invite, ...body }),
+  });
+}
+
+type JoinInfo = {
+  alias: string;
+  language: Language;
+  belt: string;
+  suggested: { scamType: ScamType; difficulty: Difficulty };
+};
 
 /** Starts fetching audio now; the returned promise is already "handled" so an unused one cannot crash. */
 function prefetch(text: string, language: Language): Promise<string> {
@@ -49,7 +76,7 @@ function prefetch(text: string, language: Language): Promise<string> {
   return p;
 }
 
-export function DrillRunner() {
+export function DrillRunner({ invite }: { invite?: string }) {
   const [scamType, setScamType] = useState<ScamType>("kyc");
   const [language, setLanguage] = useState<Language>("en");
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
@@ -60,19 +87,53 @@ export function DrillRunner() {
   const [stopped, setStopped] = useState(false);
   const [choices, setChoices] = useState<Choice[] | null>(null);
   const [picks, setPicks] = useState<DrillPick[]>([]);
+  const [progress, setProgress] = useState(0);
   // Kept in memory only so the coaching screen can show it; language is the one used for this drill.
   const [completed, setCompleted] = useState<{ scenario: Scenario; language: Language } | null>(null);
+  // Set when a parent opens their family invite link: alias, language and the level to practise.
+  const [join, setJoin] = useState<JoinInfo | null>(null);
+  const [joinError, setJoinError] = useState("");
+  const drillIdRef = useRef<string | null>(null);
+  const callStartRef = useRef(0);
+  const hangupRef = useRef<number | null>(null);
 
   const stopRef = useRef(false);
   const playbackRef = useRef<{ audio: HTMLAudioElement; finish: () => void } | null>(null);
   const choiceRef = useRef<((c: Choice | null) => void) | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const coachingRef = useRef<HTMLDivElement>(null);
+
+  const dialogLanguage = completed?.language ?? language;
+
+  useEffect(() => {
+    if (!invite) return;
+    fetch(`/api/join/${invite}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((info: JoinInfo) => {
+        setJoin(info);
+        setLanguage(info.language);
+        setScamType(info.suggested.scamType);
+        setDifficulty(info.suggested.difficulty);
+      })
+      .catch(() => setJoinError("This invitation link is not valid. Please ask your family for a new one."));
+  }, [invite]);
+
+  // Keep the newest line and the reply buttons in view.
+  useEffect(() => {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "nearest" });
+  }, [transcript, choices]);
+
+  useEffect(() => {
+    if (phase === "done") coachingRef.current?.scrollIntoView({ block: "start" });
+  }, [phase]);
 
   function playUrl(url: string): Promise<void> {
     return new Promise((resolve, reject) => {
       const audio = new Audio(url);
       playbackRef.current = { audio, finish: resolve };
       audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error("Audio playback failed"));
+      audio.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
       audio.play().catch(reject);
     });
   }
@@ -124,6 +185,7 @@ export function DrillRunner() {
     setPicks([]);
     setChoices(null);
     setCompleted(null);
+    setProgress(0);
     setPhase("loading");
     const safeFlags: boolean[] = []; // one entry per reply the user tapped
     let loaded = false;
@@ -134,13 +196,24 @@ export function DrillRunner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scamType, language, difficulty }),
       });
-      if (!res.ok) throw new Error("Could not prepare the practice call");
+      if (res.status === 429) throw new Error(RATE_LIMIT_MESSAGE);
+      if (!res.ok) throw new Error("The practice call could not be prepared. Please try again.");
       const scenario: Scenario = await res.json();
       if (stopRef.current) return setPhase("done");
 
       loaded = true;
       setCompleted({ scenario, language });
       setPhase("playing");
+      drillIdRef.current = null;
+      hangupRef.current = null;
+      if (invite) {
+        try {
+          const started = await postDrill(invite, { type: "start", scamType, difficulty });
+          if (started.ok) drillIdRef.current = (await started.json()).drillId;
+        } catch {
+          // The drill still runs; it just will not appear on the family dashboard.
+        }
+      }
 
       // The practice-call notice always plays first. Fetch the first caller line while it plays.
       let nextCaller = prefetch(scenario.steps[0].caller, language);
@@ -151,11 +224,26 @@ export function DrillRunner() {
       for (let i = 0; i < scenario.steps.length; i++) {
         const step = scenario.steps[i];
         await new Promise((r) => setTimeout(r, 500));
+        if (i === 0) callStartRef.current = nowMs();
         if (!(await say(nextCaller, { kind: "caller", text: step.caller }))) break;
 
         const choice = await waitForChoice(step.choices);
         if (!choice) break;
         safeFlags.push(choice.safe);
+        const seconds = Math.round((nowMs() - callStartRef.current) / 1000);
+        if (choice.safe && hangupRef.current === null) hangupRef.current = seconds;
+        if (invite && drillIdRef.current && !choice.safe) {
+          // A risky reply is a slip: tell the family dashboard now, with the tactic that was working.
+          postDrill(invite, {
+            type: "slip",
+            drillId: drillIdRef.current,
+            stepIndex: i,
+            tactic: step.tactic,
+            secondsIntoCall: seconds,
+            replyText: choice.text,
+          }).catch(() => {});
+        }
+        setProgress((i + 1) / (scenario.steps.length + 1));
         setPicks((p) => [...p, { text: choice.text, safe: choice.safe }]);
         setTranscript((t) => [...t, { kind: "user", text: choice.text }]);
 
@@ -165,7 +253,7 @@ export function DrillRunner() {
         if (!hasNext) break; // a safe reply (or the last step) ends the call
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     }
     finish(loaded, safeFlags);
   }
@@ -173,9 +261,20 @@ export function DrillRunner() {
   function finish(loaded: boolean, safeFlags: boolean[]) {
     playbackRef.current = null;
     setChoices(null);
+    setProgress(1);
     setPhase("done");
     if (!loaded) return;
-    // Metadata only; a logging failure must never disturb the drill.
+    if (invite && drillIdRef.current) {
+      postDrill(invite, {
+        type: "finish",
+        drillId: drillIdRef.current,
+        endedSafely: safeFlags.some(Boolean),
+        stoppedEarly: stopRef.current,
+        hangupSeconds: hangupRef.current,
+      }).catch(() => {});
+      return;
+    }
+    // Anonymous practice: metadata only; a logging failure must never disturb the drill.
     fetch("/api/log", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -191,141 +290,162 @@ export function DrillRunner() {
   }
 
   const running = phase === "loading" || phase === "playing";
+  const showCall = running || phase === "done";
+
+  const status =
+    phase === "loading"
+      ? "Preparing the call…"
+      : phase === "done"
+        ? stopped
+          ? "You stopped the call"
+          : "The call has ended"
+        : choices
+          ? YOUR_TURN[dialogLanguage]
+          : "The caller is speaking…";
+
+  if (invite && joinError) {
+    return (
+      <p role="alert" className="mx-auto max-w-2xl px-6 text-risk">
+        {joinError}
+      </p>
+    );
+  }
+  if (invite && !join) return <p className="mx-auto max-w-2xl px-6 text-muted-foreground">Loading your invitation…</p>;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-2xl">Practice scam call</CardTitle>
-          <CardDescription className="text-base">
-            This is a training exercise. The caller is fictional and you can stop at any time.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <Label className="flex flex-col items-start gap-2 text-lg">
-            Type of scam
-            <select
-              className={selectClass}
-              value={scamType}
-              disabled={running}
-              onChange={(e) => setScamType(e.target.value as ScamType)}
-            >
-              {SCAM_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </Label>
-          <Label className="flex flex-col items-start gap-2 text-lg">
-            Language
-            <select
-              className={selectClass}
-              value={language}
-              disabled={running}
-              onChange={(e) => setLanguage(e.target.value as Language)}
-            >
-              {LANGUAGE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </Label>
-          <Label className="flex flex-col items-start gap-2 text-lg">
-            Difficulty
-            <select
-              className={selectClass}
-              value={difficulty}
-              disabled={running}
-              onChange={(e) => setDifficulty(e.target.value as Difficulty)}
-            >
-              {DIFFICULTY_OPTIONS.map((d) => (
-                <option key={d} value={d}>
-                  {d[0].toUpperCase() + d.slice(1)}
-                </option>
-              ))}
-            </select>
-          </Label>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 pb-16">
+      {!showCall && (
+        <section aria-labelledby="setup-title" className="flex flex-col gap-6">
+          <div>
+            <h1 id="setup-title" className="text-3xl font-semibold text-primary">
+              {join ? `Hello, ${join.alias}` : "Choose a practice call"}
+            </h1>
+            <p className="mt-2 text-muted-foreground">
+              {join
+                ? `Your family asked you to try a practice call. It is not a real call. Tap how you would reply, and stop at any time. Your level: ${join.belt} belt.`
+                : "A fictional caller will phone you. Tap how you would reply. You can stop at any time."}
+            </p>
+          </div>
 
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="consent"
-              checked={consent}
-              disabled={running}
-              onCheckedChange={(v) => setConsent(v === true)}
-            />
+          <OptionGroup
+            legend="What kind of call?"
+            name="scam-type"
+            value={scamType}
+            options={SCAM_OPTIONS}
+            onChange={setScamType}
+          />
+          {!join && (
+            <>
+              <OptionGroup
+                legend="Language"
+                name="language"
+                value={language}
+                options={LANGUAGE_OPTIONS}
+                onChange={setLanguage}
+                layout="pills"
+              />
+              <OptionGroup
+                legend="How tricky?"
+                name="difficulty"
+                value={difficulty}
+                options={DIFFICULTY_OPTIONS}
+                onChange={setDifficulty}
+                layout="pills"
+              />
+            </>
+          )}
+
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-4">
+            <Checkbox id="consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-1 size-6" />
             <Label htmlFor="consent" className="text-base leading-snug">
               I understand this is a practice call, not a real one, and I agree to take part.
             </Label>
           </div>
 
-          {running ? (
-            <Button size="lg" variant="destructive" className="h-14 text-lg" onClick={stopDrill}>
-              Stop practice call
-            </Button>
-          ) : (
-            <Button size="lg" className="h-14 text-lg" disabled={!consent} onClick={startDrill}>
-              {phase === "done" ? "Start another practice call" : "Start practice call"}
-            </Button>
+          <Button size="lg" className="h-14 rounded-xl text-lg" disabled={!consent} onClick={startDrill}>
+            Start practice call
+          </Button>
+          {!consent && <p className="-mt-3 text-base text-muted-foreground">Tick the box above to start.</p>}
+        </section>
+      )}
+
+      {showCall && (
+        <section aria-label="Practice call" className="flex flex-col gap-5">
+          <div className="sticky top-0 z-10 -mx-6 flex items-center gap-4 border-b border-border bg-background/95 px-6 py-3 backdrop-blur">
+            <Enso progress={progress} className="size-14 shrink-0 text-primary" />
+            <div className="min-w-0 flex-1">
+              <p className="font-heading text-lg font-semibold leading-tight">Practice call</p>
+              <p lang={choices ? dialogLanguage : undefined} role="status" className="text-base text-muted-foreground">
+                {status}
+              </p>
+            </div>
+            {running && (
+              <Button
+                variant="outline"
+                size="lg"
+                className="h-12 rounded-xl border-risk px-5 text-base text-risk hover:bg-risk/10 hover:text-risk"
+                onClick={stopDrill}
+              >
+                Stop call
+              </Button>
+            )}
+          </div>
+
+          <ul aria-live="polite" className="flex flex-col gap-3">
+            {transcript.map((line, i) => (
+              <li
+                key={i}
+                lang={dialogLanguage}
+                className={
+                  line.kind === "notice"
+                    ? "rounded-xl bg-secondary px-4 py-3 text-base font-medium"
+                    : line.kind === "user"
+                      ? "ml-10 rounded-xl rounded-br-sm bg-primary px-4 py-3 text-primary-foreground"
+                      : "mr-10 rounded-xl rounded-bl-sm border border-border bg-card px-4 py-3"
+                }
+              >
+                {line.kind === "caller" && <span className="sr-only">Caller: </span>}
+                {line.kind === "user" && <span className="sr-only">You: </span>}
+                {line.text}
+              </li>
+            ))}
+          </ul>
+
+          {choices && (
+            <div role="group" aria-label={YOUR_TURN[dialogLanguage]} lang={dialogLanguage} className="flex flex-col gap-3">
+              <p className="font-semibold">{YOUR_TURN[dialogLanguage]}</p>
+              {choices.map((c, i) => (
+                <Button
+                  key={i}
+                  variant="outline"
+                  className="h-auto min-h-14 justify-start whitespace-normal rounded-xl border-primary/40 bg-card px-4 py-3 text-left text-lg font-normal hover:bg-primary/5"
+                  onClick={() => pickChoice(c)}
+                >
+                  {c.text}
+                </Button>
+              ))}
+            </div>
           )}
+
           {error && (
-            <p role="alert" className="text-base text-destructive">
+            <p role="alert" className="rounded-xl border border-risk/40 bg-risk/5 px-4 py-3 text-risk">
               {error}
             </p>
           )}
-        </CardContent>
-      </Card>
-
-      {(transcript.length > 0 || phase === "loading") && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-xl">Live transcript</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul aria-live="polite" className="flex flex-col gap-3 text-lg leading-relaxed">
-              {phase === "loading" && <li className="text-muted-foreground">Preparing your practice call…</li>}
-              {transcript.map((line, i) => (
-                <li
-                  key={i}
-                  className={
-                    line.kind === "notice"
-                      ? "rounded-lg bg-muted p-3 font-medium"
-                      : line.kind === "user"
-                        ? "ml-8 rounded-lg border border-primary p-3"
-                        : "rounded-lg border p-3"
-                  }
-                >
-                  <span className="mb-1 block text-sm font-semibold uppercase text-muted-foreground">
-                    {line.kind === "notice" ? "Practice call notice" : line.kind === "user" ? "You" : "Caller (practice)"}
-                  </span>
-                  {line.text}
-                </li>
-              ))}
-            </ul>
-
-            {choices && (
-              <div className="mt-4 flex flex-col gap-3">
-                <p className="text-lg font-semibold">{PROMPT[completed?.language ?? language]}</p>
-                {choices.map((c, i) => (
-                  <Button key={i} variant="outline" size="lg" className="h-auto whitespace-normal py-3 text-left text-lg" onClick={() => pickChoice(c)}>
-                    {c.text}
-                  </Button>
-                ))}
-              </div>
-            )}
-
-            {phase === "done" && (
-              <p className="mt-4 text-lg font-medium">
-                {stopped ? "You stopped the practice call." : "The practice call has ended."}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+          <div ref={endRef} />
+        </section>
       )}
 
-      {phase === "done" && completed && (
-        <Coaching scenario={completed.scenario} language={completed.language} picks={picks} />
+      {phase === "done" && (
+        <div ref={coachingRef} className="flex scroll-mt-24 flex-col gap-6">
+          {completed && <Coaching scenario={completed.scenario} language={completed.language} picks={picks} />}
+          <Button size="lg" className="h-14 rounded-xl text-lg" onClick={() => {
+              setConsent(false); // ask for consent again before every call
+              setPhase("setup");
+            }}>
+            Practise another call
+          </Button>
+        </div>
       )}
     </div>
   );

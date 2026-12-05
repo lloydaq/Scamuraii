@@ -1,59 +1,55 @@
 # Scamuraii build phases
 
-Team Monolith (Lloyd Dsouza, Om Patkar), ForgeX 2026 (5-6 December 2026).
+Team Monolith (Lloyd Dsouza, Om Patkar), ForgeX 2026 (5-6 December 2026). Source of truth: the idea brief (see `memory.md`).
 Favor a working demo over polish. Status: `[x]` done, `[~]` in progress, `[ ]` not started.
+Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slips appear live, coaching, report, then a second drill that passes. The OpenRouter key stops on 6 December 11:59 PM IST.
 
-## Phase 0: Setup
-- [x] Read `AGENTS.md` and the Next.js route-handler docs in `node_modules/next/dist/docs/`.
-- [x] Read the Hey Koala API spec (`https://worker.heykoala.ai/openapi.json`).
-- [x] `npm install`.
-- [x] `.env.example` switched from AWS/Bedrock to `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
-- [x] `.env.local` created with real keys (gitignored, never committed).
-- [ ] Remove the unused `@aws-sdk/client-bedrock-runtime` dependency from `package.json`.
+## Done: foundation (phases 0 to 2c of the first plan)
+- [x] Next.js app, OpenRouter client (`lib/llm.ts`), Hey Koala TTS module (`lib/heykoala.ts`), scenario generator with a fixed practice-call notice and safety prompt, validation and spoken-text clean-up.
+- [x] Turn-based tap-to-reply drill with live transcript, Stop at any time, and a coaching screen in the drill's language (en, hi, kn).
+- [x] Anonymous metadata log (`drill_logs`, RLS on, no policies), rate limit on all API routes, calm indigo and mist design with the brush ensō, Atkinson Hyperlegible Next.
+- [x] Deployed on Vercel (`https://scamuraii.vercel.app`, Supabase integration plus OpenRouter and Hey Koala keys); API smoke test passed.
+- [x] README, `phases.md`, `memory.md`; MVP merged to `main` as PR #2.
 
-## Phase 1: Scenario generator (MVP step 1)
-- [x] `lib/llm.ts`: OpenRouter chat-completions client (plain `fetch`, no new dependency).
-- [x] `lib/scenario.ts`: scam types, languages, difficulties, safety prompt, output validation, fixed disclosure text.
-- [x] `app/api/scenario/route.ts`: `POST {scamType, language, difficulty}` returns `{title, disclosure, opening, lines[], redFlags[{flag, safeResponse}]}`.
-- [x] Verified: `npm run build` passes; endpoint returns 200 in English, Hindi and Kannada; invalid input returns 400.
-- [x] Prompt tweaks: unnamed caller and no named personal-detail fields (checked on English parcel and relative scripts; Hindi and Kannada not re-checked).
-- [ ] Native-speaker review of the Hindi and Kannada wording.
+## Phase A: Scenarios and pressure tactics
+- [x] Every caller step and red flag carries a pressure tactic (authority, fear, secrecy, urgency, payment, link); unknown values fall back to urgency instead of rejecting the scenario.
+- [x] Digital arrest scenario added (fictional "Central Cyber Bureau"). Safety prompt now also bans CBI, RBI, police and other real agencies, and asking for Aadhaar, PAN or account numbers. Checked with one generated scenario: fictional agency, tactics spread across authority, fear, secrecy and payment, no secrets requested.
 
-## Phase 2: Drill runner (MVP step 2)
-- [x] `lib/heykoala.ts`: the only module that talks to Hey Koala, `synthesize(text, language)` calling `POST /tts` (MP3).
-- [x] `app/api/tts/route.ts`: server proxy so the API key stays off the client; stores nothing.
-- [x] Sarvam `bulbul:v3` with speaker `shubh` returns MP3 for en-IN, hi-IN and kn-IN (checked through `/api/tts`). Voice quality and accent not yet listened to.
-- [x] `app/drill/page.tsx` and `components/drill-runner.tsx`: pick scenario, consent, start, play the disclosure first, then the opening and each line, live transcript, "Stop practice call" always available.
-- [x] Landing page (`app/page.tsx`) with link to the drill.
-- [x] `npm run build` and eslint clean; `/` and `/drill` return 200 in dev.
-- [ ] End-to-end click-through in a browser (start, transcript, audio, stop). Automated browser attempt failed (tab unresponsive); needs a manual check.
+## Phase B: Families, consent and data (brief phases 4 to 5)
+- [x] Schema in `supabase/schema.sql`, applied to the project: `families`, `elders`, `drills`, `slips` (plus the older anonymous `drill_logs`). Parents are identified by an alias only. RLS on, no policies. Test data deleted.
+- [x] `/family` sign-up (one or two parents, alias and language, attestation that they agreed) creates a family, returns a secret dashboard link and one invite per parent.
+- [x] `/join/[invite]` greets the parent, shows belt and suggested scenario, takes their own consent, and runs the drill in their language.
+- [x] `POST /api/drill` (start, slip, finish) saves events as they happen. Checked: bad tokens 404, a drill id from another parent is rejected, finishing twice is idempotent, at most 10 slips per drill.
 
-## Phase 2b: User interaction (quick-reply choices)
-- [x] Scenario format changed to `steps[{caller, choices[{text, safe, reaction}]}]` (3-4 steps, 3 choices each, at least one safe and one unsafe per step), validated in `lib/scenario.ts`. Spoken text is stripped of speaker labels and stage directions.
-- [x] Drill runner: caller line, then tap-to-reply buttons, then the caller's reaction (voice fetched on tap). A safe reply or the last step ends the call. The user's choice appears in the transcript. Stop works at any point, including while waiting for a reply.
-- [x] Coaching recap of the user's answers (safe or risky) plus a localized well-done or try-again message.
-- [x] Checked with two real scenario calls (parcel, relative; English only). Not yet clicked through in a browser; Hindi and Kannada scenarios in the new format not yet generated.
+## Phase C: Live family dashboard and report
+- [x] `/family/[token]` refreshes every 3 seconds (polling, not Supabase Realtime, so no public keys or policies are needed). Shows slips with time into the call, hang-up time and trend, weak-spot tactic with bars, belt, suggested next drill, QR code and copy link for each parent's practice link.
+- [x] Score per drill (100 minus 20 per slip when passed, floor 40; at most 30 when not passed) and belt from passed drills weighted by level (1 point Orange, 3 Green, 6 Black).
+- [x] AI report on finish: tips for the family in English and for the parent in their language, rule-based family tips as fallback. Checked with a real Kannada report.
+- [x] API-level flow test passed end to end; dashboard and join page checked in a browser.
+- [ ] Not yet checked in a browser: a full family drill (the parent's real tap-through), the sign-up form, phone-sized screens, and the deployed site.
+- [ ] Parent-language tips (`elderTips`) are stored but not yet shown anywhere.
+- [ ] Optional family code word.
 
-## Phase 3: Coaching screen (MVP step 3)
-- [x] `components/coaching.tsx`: red flags with the safe response for each, in the drill's language. Shown when the drill ends or is stopped; built from the scenario already fetched, so it makes no extra API calls.
-- [x] Standing reminder (fixed text in en, hi, kn) to never share OTPs, PINs, card numbers or passwords.
-- [x] `npm run build` and eslint clean. Not yet seen in a browser; Hindi and Kannada UI labels need a native-speaker check.
-- [ ] Decide whether stopping early should show only the red flags the caller reached (currently shows all).
+## Phase D: Live voice agent (the brief's core differentiator)
+- [ ] Needs the Hey Koala Web Call integration guide (the PDF from the organiser). The OpenAPI spec does not say what the config webhook must return, how to point the agent at Bedrock, or how tools and events work.
+- [ ] `/api/voice/config`, `/api/voice/events` and tools `log_red_flag` and `end_drill`; LiveKit join from the parent's phone by link or QR.
+- [ ] Two-phase prompt: scammer role with safety rules, then switch to coach on a slip. Kannada quality check with Sarvam.
+- [ ] The tap-to-reply drill stays as the offline fallback.
 
-## Phase 4: Docs and wrap-up
-- [x] `README.md`: setup, env variables, how to run a drill. States Claude runs through OpenRouter, served from AWS Bedrock.
-- [ ] Open question: whether the hackathon requires calling Bedrock directly with the AWS SDK (needs AWS credentials we do not have). `@aws-sdk/client-bedrock-runtime` is kept in `package.json` for now.
-- [ ] Final `npm run dev` and `npm run build` check.
+## Phase E: Deployment, hardening and demo
+- [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
+- [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.
+- [ ] Demo fallback: pre-generated scenarios and audio, a `?demo=1` path with no model or voice calls, a recorded backup video, phone hotspot, a rehearsed 20-minute script (see the brief's demo plan) and who presents what.
+- [ ] Native-speaker review of Hindi and Kannada text.
+- [ ] Open: whether the rules need direct Bedrock SDK calls (we use the organisers' OpenRouter key, which they say runs on Bedrock). `@aws-sdk/client-bedrock-runtime` is kept in `package.json`.
 
-## Phase 5 (optional, only if time remains)
-- [x] Supabase logging of completed drills. Table `public.drill_logs` (migration `create_drill_logs`, project `supabase-aqua-blanket`) holds scam type, language, difficulty, ended_safely, steps_taken, stopped_early. RLS on with no policies, so only the server secret key can insert. No audio, transcript, reply text or personal details.
-- [x] `app/api/log/route.ts` validates input and inserts; the drill runner posts once when a drill ends (fire and forget, failures never affect the drill). Tested: valid insert returns 200 and the row appears; invalid input returns 400. The test row was deleted.
-- [ ] Not yet seen end to end from the UI (a full drill writing its row).
-- [ ] The log route has no rate limit, so anyone who can reach it can add rows.
-- [ ] Upgrade from `/tts` playback to a live interactive caller via Hey Koala `POST /webCall` (needs a public webhook URL and LiveKit client wiring).
+## Later (pitch only, not built this weekend)
+- Bank and insurer cohort view (aggregates only, minimum group size, never named customers), bank-triggered drills, real phone drills, "Was that a scam?" helpline, drill from today's news.
 
 ## Non-negotiable safety rules (apply to every phase)
-- Never impersonate a real bank, government body, police or real named person. Fictional names only (for example "SafeBank Demo").
-- Every drill opens with a clear disclosure that it is a practice call and can be stopped at any time.
-- Never ask for real OTPs, PINs, card numbers or passwords, even in a drill. Coaching teaches never to share them.
-- Do not store audio or personal details beyond what is needed to run the drill.
+- Consent in advance by the parent, and they can stop any time. No covert tests.
+- Only made-up agency and company names; never CBI, RBI, police or a real bank, and never imitate a real person's voice.
+- Every drill opens with a clear practice-call notice (fixed text written by code).
+- Never ask for, or let anyone read out, a real OTP, PIN, Aadhaar, PAN or account number.
+- Store only what a drill needs: aliases, choices, tactics and timings. No audio, no phone numbers.
+- If a parent sounds very distressed (live voice), end the drill with reassurance.
