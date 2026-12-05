@@ -25,7 +25,15 @@ export function SiteHeader() {
             </Link>
           ))}
         </nav>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <Link
+            href="/login"
+            className="inline-flex h-11 items-center rounded-xl border border-border px-4 text-base font-medium hover:bg-secondary"
+          >
+            Log in
+          </Link>
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );
