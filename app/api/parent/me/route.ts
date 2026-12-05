@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     const [{ data: calls }, { data: drills }] = await Promise.all([
       db
         .from("calls")
-        .select("id, scam_type, difficulty, status, created_at")
+        .select("id, scam_type, difficulty, status, created_at, language")
         .eq("elder_id", elder.id)
         .eq("status", "pending") // only calls that are waiting to be answered ring
         .order("created_at"),
@@ -48,6 +48,7 @@ export async function GET(request: Request) {
         scamType: c.scam_type,
         difficulty: c.difficulty,
         status: c.status,
+        language: c.language,
         createdAt: c.created_at,
       })),
     });

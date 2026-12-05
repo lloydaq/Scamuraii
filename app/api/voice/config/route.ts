@@ -28,6 +28,7 @@ export async function POST(request: Request) {
         drillId: drill.id,
         appUrl: appUrl(request),
         callName: elder?.call_name ?? null,
+        scamType: drill.scam_type,
       }),
     );
   } catch (e) {

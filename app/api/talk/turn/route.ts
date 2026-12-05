@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       callerTurns >= MAX_CALLER_TURNS
         ? " This call has gone on long enough: give the PROPER ENDING now and set end."
         : "";
-    const system = talkPrompt(drill.script as Scenario, drill.language as Language, elder.call_name);
+    const system = talkPrompt(drill.script as Scenario, drill.language as Language, drill.scam_type, elder.call_name);
     const user =
       `Conversation so far:\n${transcript || "(the call has just started)"}\n\n` +
       `Your turns so far: ${callerTurns}. Slips recorded so far: ${slipsSoFar}. ${phase}${wrapUp}\n` +

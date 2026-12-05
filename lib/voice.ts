@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { CALLER_VOICE, TTS_MODEL } from "./heykoala";
-import { LANGUAGES, TACTICS, type Language, type Scenario } from "./scenario";
+import { LANGUAGES, TACTICS, addressingRule, type Language, type ScamType, type Scenario } from "./scenario";
 
 // Live voice drills. Hey Koala's agent calls our config webhook when a call starts, then our tool
 // endpoints during the call. Each call gets its own credential: an HMAC of the drill id, so a leaked
@@ -38,18 +38,14 @@ const ARE_YOU_THERE: Record<Language, string> = {
 };
 
 /** The role, story, escalation and safety rules shared by the live call and the browser talk mode. */
-function drillRules(scenario: Scenario, language: Language, callName?: string | null): string {
+function drillRules(scenario: Scenario, language: Language, scamType: ScamType, callName?: string | null): string {
   const script = scenario.steps.map((s, i) => `  ${i + 1}. [${s.tactic}] ${s.caller}`).join("\n");
   const coaching = scenario.redFlags.map((f) => `  - ${f.flag} Safe response: ${f.safeResponse}`).join("\n");
   return `You are playing a SCAM CALLER in a consented, fictional practice drill ("a scam fire drill") for an elderly person in India. They agreed to this in advance. It is training only: the goal is to build their reflex to hang up under pressure.
 
 LANGUAGE: Speak only in ${LANGUAGES[language]}. Write Hindi in Devanagari and Kannada in Kannada script, never romanised, so the voice reads it correctly. Keep every turn under 25 words (coaching turns under 35 words), like a real phone call; short turns come back faster and are easier to follow. No lists, markdown, labels like "Caller:", stage directions or sound effects. The person's words reach you through speech recognition and may be slightly garbled: be forgiving.
 
-ADDRESSING THE PERSON: ${
-    callName
-      ? `Call them "${callName}" every time you address them, in every phase. Never call them by any other name or family title (such as Appa, Amma, Grandma or uncle), even if the storyline uses one.`
-      : "Address them politely without a name. Never invent a name or a family title for them."
-  }
+ADDRESSING THE PERSON: ${addressingRule(scamType, callName)} This applies in every phase, even if the storyline uses another name.
 
 PHASE 1, THE CALLER. You are a caller from the fictional organisation named in the storyline (a fictional officer's name is fine). Make it a realistic call of about 6 to 10 of your turns, escalating step by step:
   a) Open with authority and a reason for the call.
@@ -77,8 +73,8 @@ HARD SAFETY RULES, ALWAYS:
 - If the person sounds distressed, frightened, confused about whether this is real, or asks you to stop, drop the role at once, reassure them that this was only a practice call and they are safe, and end the drill warmly.`;
 }
 
-function systemPrompt(scenario: Scenario, language: Language, callName?: string | null): string {
-  return `${drillRules(scenario, language, callName)}
+function systemPrompt(scenario: Scenario, language: Language, scamType: ScamType, callName?: string | null): string {
+  return `${drillRules(scenario, language, scamType, callName)}
 
 TOOLS (never mention them to the person):
 - Call log_red_flag every time a slip happens, with the tactic that worked, a short quote of what they said (never including any number), and severity "minor" or "major". Its reply tells you whether to stay in role or start coaching.
@@ -89,8 +85,13 @@ TOOLS (never mention them to the person):
  * Prompt for the browser talk mode, where our own server plays the caller one turn at a time and answers
  * in JSON instead of calling tools. Same story, same safety rules as the live voice agent.
  */
-export function talkPrompt(scenario: Scenario, language: Language, callName?: string | null): string {
-  return `${drillRules(scenario, language, callName)}
+export function talkPrompt(
+  scenario: Scenario,
+  language: Language,
+  scamType: ScamType,
+  callName?: string | null,
+): string {
+  return `${drillRules(scenario, language, scamType, callName)}
 
 You answer one turn at a time. Respond with JSON only:
 {"say": string, "slip": null or {"tactic": one of ${TACTICS.join(", ")}, "quote": string of at most 15 words with no numbers, "major": boolean}, "end": null or "hung_up" or "gave_in"}
@@ -106,13 +107,14 @@ export function buildAgentConfig(opts: {
   drillId: string;
   appUrl: string;
   callName?: string | null;
+  scamType: ScamType;
 }) {
-  const { scenario, language, drillId, appUrl, callName } = opts;
+  const { scenario, language, drillId, appUrl, callName, scamType } = opts;
   const auth = { Authorization: `Bearer ${toolToken(drillId)}`, "Content-Type": "application/json" };
   const speech = SPEECH[language];
   return {
     model_type: "standard", // fixed value from the integration guide
-    system_prompt: systemPrompt(scenario, language, callName),
+    system_prompt: systemPrompt(scenario, language, scamType, callName),
     // The practice-call notice always comes first, word for word, then the caller's opening line.
     first_message: `${scenario.disclosure} ${scenario.steps[0].caller}`,
     stt_config: { provider: "sarvam", config: { model: "saaras:v3", language: speech } },

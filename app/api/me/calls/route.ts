@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { requireUser, unauthorized } from "@/lib/auth";
 import { expireStaleCalls } from "@/lib/calls";
 import { rateLimit } from "@/lib/rate-limit";
-import { DIFFICULTIES, SCAM_TYPES, generateScenario, type Difficulty, type Language, type ScamType } from "@/lib/scenario";
+import { DIFFICULTIES, LANGUAGES, SCAM_TYPES, generateScenario, type Difficulty, type Language, type ScamType } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -24,7 +24,8 @@ export async function POST(request: Request) {
     !UUID.test(b.parentId) ||
     !Object.hasOwn(SCAM_TYPES, b.scamType) ||
     !DIFFICULTIES.includes(b.difficulty) ||
-    b.attested !== true
+    b.attested !== true ||
+    (b.language != null && !Object.hasOwn(LANGUAGES, b.language))
   ) {
     return Response.json({ error: "Choose a parent, a type of call and a level, and confirm they agreed." }, { status: 400 });
   }
@@ -56,7 +57,13 @@ export async function POST(request: Request) {
 
     const { data: call, error } = await db
       .from("calls")
-      .insert({ elder_id: elder.id, created_by: user.id, scam_type: b.scamType, difficulty: b.difficulty })
+      .insert({
+        elder_id: elder.id,
+        created_by: user.id,
+        scam_type: b.scamType,
+        difficulty: b.difficulty,
+        language: b.language ?? null,
+      })
       .select("id")
       .single();
     if (error) throw error;
@@ -66,7 +73,7 @@ export async function POST(request: Request) {
       try {
         const script = await generateScenario(
           b.scamType as ScamType,
-          elder.language as Language,
+          (b.language ?? elder.language) as Language,
           b.difficulty as Difficulty,
           elder.call_name,
         );

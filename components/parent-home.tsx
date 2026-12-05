@@ -10,7 +10,14 @@ import { createRingtone, type Ringtone } from "@/lib/ringtone";
 import type { Difficulty, Language, ScamType } from "@/lib/scenario";
 import { authFetch } from "@/lib/supabase-browser";
 
-type WaitingCall = { id: string; scamType: ScamType; difficulty: Difficulty; status: string; createdAt: string };
+type WaitingCall = {
+  id: string;
+  scamType: ScamType;
+  difficulty: Difficulty;
+  status: string;
+  createdAt: string;
+  language: Language | null;
+};
 type Me = {
   linked: boolean;
   alias?: string;
@@ -91,7 +98,7 @@ export function ParentHome() {
       return (
         <IncomingCall
           scamType={call.scamType}
-          language={me.language ?? "en"}
+          language={call.language ?? me.language ?? "en"}
           ringtone={ringtone}
           onAnswer={() => {
             ringtone.stop();

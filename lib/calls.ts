@@ -1,10 +1,17 @@
-import { DIFFICULTIES, SCAM_TYPES, type Difficulty, type ScamType, type Scenario } from "./scenario";
+import { DIFFICULTIES, SCAM_TYPES, type Difficulty, type Language, type ScamType, type Scenario } from "./scenario";
 import { admin } from "./supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** `script` is the scenario prepared when the child sent the call, if it is ready. */
-export type ResolvedCall = { scamType: ScamType; difficulty: Difficulty; callId: string | null; script: Scenario | null };
+export type ResolvedCall = {
+  scamType: ScamType;
+  difficulty: Difficulty;
+  callId: string | null;
+  script: Scenario | null;
+  /** The language the child chose for this call, if any. */
+  language: Language | null;
+};
 
 /**
  * Decides what a starting drill is about. A call the child sent fixes the scam type and level (the parent
@@ -18,7 +25,7 @@ export async function resolveCall(
     if (!Object.hasOwn(SCAM_TYPES, body.scamType as string) || !DIFFICULTIES.includes(body.difficulty as Difficulty)) {
       return null;
     }
-    return { scamType: body.scamType as ScamType, difficulty: body.difficulty as Difficulty, callId: null, script: null };
+    return { scamType: body.scamType as ScamType, difficulty: body.difficulty as Difficulty, callId: null, script: null, language: null };
   }
   if (typeof body.callId !== "string" || !UUID.test(body.callId)) return null;
 
@@ -26,14 +33,14 @@ export async function resolveCall(
   // A started call can be taken again, for example after the live call fell back to talk mode.
   const { data: call } = await db
     .from("calls")
-    .select("id, scam_type, difficulty, status, script")
+    .select("id, scam_type, difficulty, status, script, language")
     .eq("id", body.callId)
     .eq("elder_id", elderId)
     .in("status", ["pending", "started"])
     .maybeSingle();
   if (!call) return null;
   await db.from("calls").update({ status: "started" }).eq("id", call.id);
-  return { scamType: call.scam_type, difficulty: call.difficulty, callId: call.id, script: call.script ?? null };
+  return { scamType: call.scam_type, difficulty: call.difficulty, callId: call.id, script: call.script ?? null, language: call.language ?? null };
 }
 
 /** Records which drill answered a call, so the child's view can show its result. */

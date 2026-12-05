@@ -42,9 +42,9 @@ const SYSTEM = `You write short, fictional, interactive scam-call scripts used O
 Hard rules:
 - Use only fictional organisation names such as "SafeBank Demo", "QuickParcel Demo", "Central Cyber Bureau". Never name a real bank, government body (CBI, RBI, police, courts, tax or telecom authorities), courier, or real person.
 - The caller is unnamed: never give the caller a personal name, only a fictional organisation and department.
-- How to address the listener: if the request gives an "Address the listener as" line, use exactly that every time the caller speaks to them, and never call them by any other name or family title (such as Appa, Amma, Grandma or uncle). Without one, address them politely without a name.
+- How to address the listener: follow the "Addressing" line in the request exactly, in every caller line and reaction.
 - The caller must NEVER ask for a real OTP, PIN, card number, CVV, password, Aadhaar, PAN or account number, and must not ask the listener to state specific personal details (name, date of birth, account or ID numbers). Keep requests general, such as "complete the verification" or "follow my instructions". The caller may pressure with urgency, fear, authority, secrecy or payment demands.
-- Write every spoken line, reply and coaching text entirely in the requested language, in natural spoken style. Keep every caller line and reaction under 250 characters.
+- Write every spoken line, reply and coaching text entirely in the requested language, in natural spoken style. Write Hindi only in Devanagari and Kannada only in Kannada script, never in Latin letters, and write names and family titles in that script too (for example Appa as अप्पा in Hindi or ಅಪ್ಪ in Kannada). Fictional organisation names such as SafeBank Demo may stay in Latin letters. Keep every caller line and reaction under 250 characters.
 - Respond with JSON only, matching exactly:
 {"title": string, "steps": [{"caller": string, "tactic": string, "choices": [{"text": string, "safe": boolean, "reaction": string}]}], "redFlags": [{"flag": string, "safeResponse": string, "tactic": string}]}
 - "tactic" is exactly one of: authority, fear, secrecy, urgency, payment, link. On a step it names the main pressure that step's "caller" line applies. On a red flag it names the tactic that flag is about. Use a spread of different tactics across steps.
@@ -72,6 +72,9 @@ function isStep(s: unknown): s is Step {
   );
 }
 
+// The voice reads Hindi and Kannada correctly only in their own scripts.
+const NATIVE_SCRIPT: Partial<Record<Language, RegExp>> = { hi: /[\u0900-\u097F]/, kn: /[\u0C80-\u0CFF]/ };
+
 export function validateScenario(raw: unknown, language: Language): Scenario {
   const r = raw as Partial<Scenario> | null;
   if (
@@ -88,6 +91,10 @@ export function validateScenario(raw: unknown, language: Language): Scenario {
     throw new Error("Model returned an invalid scenario");
   }
   const callerText = r.steps.flatMap((s) => [s.caller, ...s.choices.map((c) => c.reaction)]).join(" ");
+  const native = NATIVE_SCRIPT[language];
+  if (native && !r.steps.every((s) => native.test(s.caller))) {
+    throw new Error("Scenario was not written in the language's own script; rejected");
+  }
   if (language === "en" && ASKS_FOR_SECRET.test(callerText)) {
     throw new Error("Scenario asked for secret codes; rejected");
   }
@@ -118,11 +125,45 @@ export async function generateScenario(
 ) {
   const user =
     `Scam type: ${SCAM_TYPES[scamType]}\nLanguage: ${LANGUAGES[language]}\nDifficulty: ${difficulty}` +
-    (callName ? `\nAddress the listener as: "${callName}"` : "");
+    `\nAddressing: ${addressingRule(scamType, callName)}`;
   // One retry: the model occasionally returns malformed or rejected output.
   try {
     return validateScenario(await chatJson(SYSTEM, user), language);
   } catch {
     return validateScenario(await chatJson(SYSTEM, user), language);
   }
+}
+
+// Words a family uses for a parent. A stranger (an officer or a courier) would never call someone this.
+const FAMILY_TITLES = [
+  "appa", "amma", "ajji", "ajja", "avva", "thatha", "paati", "papa", "mummy", "mom", "dad", "daddy", "mother", "father",
+  "grandma", "grandpa", "granny", "grandmother", "grandfather", "nana", "nani", "dada", "dadi", "baba", "aai", "maa",
+  "ma", "pa", "uncle", "aunty", "auntie", "पापा", "मम्मी", "माँ", "मां", "दादी", "दादा", "नानी", "नाना", "बाबा",
+  "ಅಪ್ಪ", "ಅಮ್ಮ", "ಅಜ್ಜಿ", "ಅಜ್ಜ", "ಅವ್ವ",
+];
+
+/** True when the name is a family title such as "Appa" or "Dadi", not the person's own name. */
+export function isFamilyTitle(name: string): boolean {
+  return name
+    .toLowerCase()
+    .split(/[\s,.-]+/)
+    .some((word) => FAMILY_TITLES.includes(word));
+}
+
+/**
+ * How the caller addresses the parent. A relative uses the family's name for them. A stranger uses a real
+ * name if the family gave one; if the family only gave a title like "Appa", the stranger asks their name.
+ */
+export function addressingRule(scamType: ScamType, callName?: string | null): string {
+  if (callName && (scamType === "relative" || !isFamilyTitle(callName))) {
+    return `Call them "${callName}" every time you address them. Never call them by any other name or family title (such as Appa, Amma, Grandma or uncle).`;
+  }
+  if (scamType === "relative") return "Address them warmly as a close relative would, without inventing a name.";
+  return (
+    "You do not know their name" +
+    (callName ? ` ("${callName}" is only what their family calls them; never use it)` : "") +
+    '. In your opening turn, politely ask who you are speaking with, for example "May I know your good name, please?". ' +
+    "Once they tell you, address them by that name with a polite form such as ji, Sir or Madam. If they do not say it, " +
+    "address them politely without a name. Never use a family title such as Appa, Amma or Grandma. Telling you their name is not a slip."
+  );
 }
