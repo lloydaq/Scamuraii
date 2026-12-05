@@ -62,6 +62,14 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Unknowns until a real call: call-end event payload (logged by `/api/voice/events`), whether the agent can hang up by itself, Kannada quality.
 - Tool use tip: PDF text extraction needed `pypdf`, installed only into the session scratch folder (the simple stdlib extractor fails on this PDF).
 
+## Backup talk mode (built)
+- Why: the LiveKit server address is not in the guide or API, so the live Hey Koala call cannot connect until the organiser provides it. A probe of `/webCall` returned only token, room_name, agent_name, participant_identity and participant_name, and the token holds no host. The ask for the address was drafted for Discord #ask-mentors.
+- What: `components/talk-call.tsx` (browser SpeechRecognition for the parent, `/api/tts` Hey Koala voice for the caller), `app/api/talk/start` and `app/api/talk/turn` (Claude via OpenRouter, `talkPrompt` in `lib/voice.ts`, JSON reply `{say, slip, end}`; the server records the slip and closes the drill). Drills use `mode = 'voice'`, so they only pass if the parent hangs up with no slip.
+- Parent page logic (`components/drill-runner.tsx`): in invite mode the main button is "Start voice call" (live Hey Koala) if `NEXT_PUBLIC_LIVEKIT_URL` is set, otherwise "Talk to the caller" (browser); "Practise by tapping instead" is always there.
+- Limits: needs Chrome; turns take a few seconds; each turn costs one model call plus one voice request (talk-turn limit 150 per 10 minutes per client, talk-start 15).
+- Gotcha: shell heredocs eat backslashes in this environment (`"
+"` becomes a real newline). Use the editor tool, or write script files, for anything with escapes.
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

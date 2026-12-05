@@ -1,0 +1,91 @@
+import type { DrillRow } from "@/lib/dashboard";
+import { finishDrill } from "@/lib/finish";
+import { chatJson } from "@/lib/llm";
+import { rateLimit } from "@/lib/rate-limit";
+import { toTactic, type Language, type Scenario } from "@/lib/scenario";
+import { admin } from "@/lib/supabase";
+import { talkPrompt } from "@/lib/voice";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MAX_HISTORY = 24;
+const MAX_TEXT = 400;
+const bad = (message: string, status = 400) => Response.json({ error: message }, { status });
+
+type Turn = { who: "caller" | "parent"; text: string };
+
+/** The voice endpoint takes at most 600 characters, so cut a long turn at the last full sentence. */
+function trimToSentence(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const end = Math.max(cut.lastIndexOf("."), cut.lastIndexOf("?"), cut.lastIndexOf("!"), cut.lastIndexOf("।"));
+  return end > max * 0.5 ? cut.slice(0, end + 1) : cut;
+}
+
+// One turn of the browser talk drill: the parent's words in, the caller's next words out. The server
+// records any slip itself and closes the drill when the model says the drill is over.
+export async function POST(request: Request) {
+  const limited = rateLimit(request, "talk-turn", 150);
+  if (limited) return limited;
+
+  const b = (await request.json().catch(() => null)) ?? {};
+  if (typeof b.invite !== "string" || !/^[a-f0-9]{32}$/.test(b.invite)) return bad("Invalid invitation");
+  if (typeof b.drillId !== "string" || !UUID.test(b.drillId)) return bad("Invalid drill");
+  if (typeof b.parentText !== "string" || !b.parentText.trim()) return bad("Nothing was heard");
+  const history: Turn[] = (Array.isArray(b.history) ? b.history : [])
+    .filter((t: Turn) => (t?.who === "caller" || t?.who === "parent") && typeof t.text === "string")
+    .slice(-MAX_HISTORY)
+    .map((t: Turn) => ({ who: t.who, text: t.text.slice(0, MAX_TEXT) }));
+
+  try {
+    const db = admin();
+    const { data: elder } = await db.from("elders").select("id").eq("invite_token", b.invite).maybeSingle();
+    if (!elder) return bad("Invitation not found", 404);
+    const { data: drill } = await db
+      .from("drills")
+      .select("*")
+      .eq("id", b.drillId)
+      .eq("elder_id", elder.id)
+      .maybeSingle<DrillRow>();
+    if (!drill || drill.mode !== "voice" || !drill.script) return bad("Drill not found", 404);
+    if (drill.ended_at) return Response.json({ say: "", end: "hung_up" });
+
+    const { count } = await db.from("slips").select("id", { count: "exact", head: true }).eq("drill_id", drill.id);
+    const slipsSoFar = count ?? 0;
+
+    const transcript = history.map((t) => `${t.who === "caller" ? "Caller" : "Person"}: ${t.text}`).join("\n");
+    const raw = (await chatJson(
+      talkPrompt(drill.script as Scenario, drill.language as Language),
+      `Conversation so far:\n${transcript || "(the call has just started)"}\n\n` +
+        `Slips recorded so far: ${slipsSoFar}${slipsSoFar > 0 ? " (you are in PHASE 2, the coach)" : " (you are still in PHASE 1, the caller)"}.\n` +
+        `The person just said: "${b.parentText.trim().slice(0, MAX_TEXT)}"\n` +
+        `Write your next turn as JSON.`,
+    )) as { say?: unknown; slip?: { tactic?: unknown; quote?: unknown } | null; end?: unknown };
+
+    const say = typeof raw.say === "string" ? trimToSentence(raw.say.trim(), 560) : "";
+    if (!say) throw new Error("The model returned no speech");
+
+    const seconds = Math.max(0, Math.round((Date.now() - new Date(drill.connected_at ?? drill.started_at).getTime()) / 1000));
+    if (raw.slip && slipsSoFar === 0) {
+      await db.from("slips").insert({
+        drill_id: drill.id,
+        step_index: 0,
+        tactic: toTactic(raw.slip.tactic),
+        seconds_into_call: seconds,
+        reply_text: (typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText).trim().slice(0, 300) || "(gave in)",
+      });
+    }
+
+    const end = raw.end === "hung_up" || raw.end === "gave_in" ? raw.end : null;
+    if (end) {
+      await finishDrill(drill, {
+        endedSafely: end === "hung_up",
+        stoppedEarly: false,
+        hangupSeconds: end === "hung_up" ? seconds : null,
+      });
+    }
+    return Response.json({ say, end });
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    return bad("The caller could not reply. Please try again.", 502);
+  }
+}

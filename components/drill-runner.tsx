@@ -7,6 +7,7 @@ import { Coaching, type DrillPick } from "@/components/coaching";
 import { Enso } from "@/components/enso";
 import { Label } from "@/components/ui/label";
 import { OptionGroup } from "@/components/option-group";
+import { TalkCall } from "@/components/talk-call";
 import { VoiceCall } from "@/components/voice-call";
 import type { Choice, Difficulty, Language, ScamType, Scenario } from "@/lib/scenario";
 
@@ -98,6 +99,7 @@ export function DrillRunner({ invite }: { invite?: string }) {
   const [join, setJoin] = useState<JoinInfo | null>(null);
   const [joinError, setJoinError] = useState("");
   const [voice, setVoice] = useState(false);
+  const [talk, setTalk] = useState(false);
   const drillIdRef = useRef<string | null>(null);
   const callStartRef = useRef(0);
   const hangupRef = useRef<number | null>(null);
@@ -317,6 +319,20 @@ export function DrillRunner({ invite }: { invite?: string }) {
   }
   if (invite && !join) return <p className="mx-auto max-w-2xl px-6 text-muted-foreground">Loading your invitation…</p>;
 
+  if (invite && talk) {
+    return (
+      <TalkCall
+        invite={invite}
+        scamType={scamType}
+        difficulty={difficulty}
+        onExit={() => {
+          setTalk(false);
+          setConsent(false); // ask for consent again before every call
+        }}
+      />
+    );
+  }
+
   if (invite && voice) {
     return (
       <VoiceCall
@@ -381,10 +397,15 @@ export function DrillRunner({ invite }: { invite?: string }) {
             </Label>
           </div>
 
-          {invite && VOICE_ENABLED ? (
+          {invite ? (
             <div className="flex flex-col gap-3">
-              <Button size="lg" className="h-14 rounded-xl text-lg" disabled={!consent} onClick={() => setVoice(true)}>
-                Start voice call
+              <Button
+                size="lg"
+                className="h-14 rounded-xl text-lg"
+                disabled={!consent}
+                onClick={() => (VOICE_ENABLED ? setVoice(true) : setTalk(true))}
+              >
+                {VOICE_ENABLED ? "Start voice call" : "Talk to the caller"}
               </Button>
               <Button
                 size="lg"

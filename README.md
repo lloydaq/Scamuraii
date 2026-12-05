@@ -25,6 +25,7 @@ Consented, realistic scam-call drills for India's elderly in Kannada, Hindi and 
 - `POST /api/tts` turns each caller line into speech through Hey Koala.
 - `POST /api/family`, `GET /api/family/[token]`, `GET /api/join/[invite]` and `POST /api/drill` (start, slip, finish) store and serve the family data. Secret tokens in the links are the only credentials; every query is scoped to the token's family or parent.
 - **Live voice call** (`/join/<invite>` > "Start voice call"): `POST /api/voice/start` writes the script and opens a Hey Koala web call; the agent fetches its settings from `POST /api/voice/config` (Claude Haiku 4.5 on AWS Bedrock through Hey Koala, Sarvam for Kannada, Hindi and English speech). It plays the scammer, calls `log_red_flag` when the parent gives in (`POST /api/voice/tools/log-red-flag`, which shows on the dashboard), switches to coaching, and calls `end_drill`. Every voice endpoint is protected by a per-drill HMAC. The webhook must be reachable from the internet, so voice calls only work on the deployed public address, not on localhost. The tap-to-reply drill is the fallback.
+- **Talk mode** (backup, no LiveKit address needed): the parent speaks, Chrome turns it into text, `POST /api/talk/turn` writes the caller's next line with Claude, and Hey Koala reads it aloud. It is what parents see as "Talk to the caller" until `NEXT_PUBLIC_LIVEKIT_URL` is set. Chrome only.
 - Finishing a drill scores it, and the model writes the tips (rule-based tips are the fallback).
 
 ## Stack
