@@ -79,6 +79,14 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] "What should the caller call them?" is required when adding a parent and can be changed on the family page (`PATCH /api/me/parents/[id]`). The name goes into the prepared script and both the live agent and talk mode prompts, which must use exactly it and no other family title. Tested: a relative-in-trouble call named "Ajji" said "Ajji, it's me, your grandson" and never "Grandma" or "Appa". Quotes and brackets are stripped from the name before it reaches the AI.
 - [ ] Parents added before this change have no caller name; the family page asks for one (the caller is polite without a name until then).
 
+## Phase J: Language per call, smarter names, demo script (branch feat/call-language-names)
+- [x] The child picks the language for each call (defaults to the parent's usual language); the script, the voice, the ringing screen and the end screen all follow it (`calls.language`).
+- [x] Names: a relative-in-trouble caller uses the family's name for the parent (for example Appa). A stranger (officer, bank, courier) uses a real name if the family gave one; if the family only gave a family title like "Appa", the stranger asks "May I know your good name?" and uses the answer. Giving a name is not a slip (`addressingRule`, `isFamilyTitle` in `lib/scenario.ts`).
+- [x] Hindi and Kannada scripts must be in Devanagari and Kannada script (a Hindi test came back romanised); a script in Latin letters is rejected and rewritten.
+- [x] Tested: Kannada KYC call for a parent whose usual language is English asked the name, then said "ರಮೇಶ್ ಜೀ" and never "Appa"; Hindi relative call opened "अप्पा, मैं आपका भांजा बोल रहा हूँ…"; Kannada and Hindi voices generated (1.2 to 1.9 s).
+- [x] Demo script: `docs/demo-script.md` (checklist for tonight, 20-minute run of show, likely questions, what to do if something breaks).
+- [ ] Not tested: Kannada and Hindi on the real live Hey Koala call (Sarvam speech-to-text), and Chrome's speech recognition for Kannada in talk mode. Native-speaker review still open.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

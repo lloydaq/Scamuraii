@@ -26,14 +26,16 @@ export async function POST(request: Request) {
     const call = await resolveCall(elder.id, b);
     if (!call) return bad("This practice call is no longer available.", 409);
     // Use the script prepared when the child sent the call; only write one now if it is not ready yet.
-    const scenario = call.script ?? (await generateScenario(call.scamType, elder.language as Language, call.difficulty, elder.call_name));
+    // The child may have picked a language for this call; otherwise use the parent's usual one.
+    const language = (call.language ?? elder.language) as Language;
+    const scenario = call.script ?? (await generateScenario(call.scamType, language, call.difficulty, elder.call_name));
     const { data: drill, error } = await db
       .from("drills")
       .insert({
         elder_id: elder.id,
         scam_type: call.scamType,
         call_id: call.callId,
-        language: elder.language,
+        language,
         difficulty: call.difficulty,
         mode: "voice", // a talk drill only counts as passed if the parent hangs up without a slip
         script: scenario,
@@ -47,7 +49,7 @@ export async function POST(request: Request) {
     // The practice-call notice always comes first, then the caller's opening line.
     return Response.json({
       drillId: drill.id,
-      language: elder.language,
+      language,
       disclosure: scenario.disclosure,
       opening: scenario.steps[0].caller,
     });

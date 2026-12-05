@@ -90,6 +90,8 @@ alter table public.calls drop constraint calls_status_check;
 alter table public.calls add constraint calls_status_check
   check (status in ('pending','started','done','declined','cancelled','missed'));
 alter table public.elders add column call_name text check (call_name is null or char_length(call_name) between 1 and 40);
+-- Migration calls_language: the child can pick a language for each call.
+alter table public.calls add column language text check (language is null or language in ('en','hi','kn'));
 alter table public.calls enable row level security;
 
 alter table public.drill_logs enable row level security;

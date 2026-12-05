@@ -215,6 +215,7 @@ function SendCall({ parents, onSent }: { parents: Parent[]; onSent: () => void }
   const parent = parents.find((p) => p.id === parentId) ?? parents[0];
   const [scamType, setScamType] = useState<ScamType>(parent.summary.next.scamType);
   const [difficulty, setDifficulty] = useState<Difficulty>(parent.summary.next.difficulty);
+  const [language, setLanguage] = useState<Language>(parent.language);
   const [attested, setAttested] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -224,7 +225,7 @@ function SendCall({ parents, onSent }: { parents: Parent[]; onSent: () => void }
     setMessage(null);
     const res = await authFetch("child", "/api/me/calls", {
       method: "POST",
-      body: JSON.stringify({ parentId: parent.id, scamType, difficulty, attested }),
+      body: JSON.stringify({ parentId: parent.id, scamType, difficulty, language, attested }),
     });
     const data = await res?.json().catch(() => ({}));
     setBusy(false);
@@ -253,6 +254,7 @@ function SendCall({ parents, onSent }: { parents: Parent[]; onSent: () => void }
       )}
       <OptionGroup legend="Type of scam" name="send-scam" value={scamType} options={SCAM_OPTIONS} onChange={setScamType} />
       <OptionGroup legend="How tricky?" name="send-level" value={difficulty} options={LEVEL_OPTIONS} onChange={setDifficulty} layout="pills" />
+      <OptionGroup legend="Language of the call" name="send-language" value={language} options={LANGUAGE_OPTIONS} onChange={setLanguage} layout="pills" />
       <p className="text-base text-muted-foreground">
         Suggested for {parent.alias}: {SCAM_LABEL[parent.summary.next.scamType]}, {parent.summary.next.difficulty}.
         {parent.callName ? ` The caller will call them “${parent.callName}”.` : ""}

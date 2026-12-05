@@ -102,6 +102,12 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Call statuses: pending, started, done, declined, cancelled, missed. Only pending rings. `expireStaleCalls` runs in `/api/parent/me` and `/api/me/calls`.
 - Header auth state: `AccountLink` (client) reads the child's Supabase session; the header itself stays a server component.
 
+## Languages and names (Phase J)
+- `calls.language` overrides the parent's language for one call; start routes use `call.language ?? elder.language`.
+- `addressingRule(scamType, callName)` is the single naming rule for script writing and both call modes. Family titles are listed in `FAMILY_TITLES`.
+- Lesson: the script writer must be told to use Devanagari or Kannada script (it once wrote romanised Hindi after seeing a Latin "Appa"); `validateScenario` now rejects scripts whose caller lines lack the native script.
+- Demo plan lives in `docs/demo-script.md`.
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.
