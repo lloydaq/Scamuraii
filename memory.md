@@ -70,6 +70,13 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Gotcha: shell heredocs eat backslashes in this environment (`"
 "` becomes a real newline). Use the editor tool, or write script files, for anything with escapes.
 
+## Call screen and speed (built on branch feat/call-ui)
+- `components/call-screen.tsx` is the shared phone-call UI (always dark, practice badge always visible); `voice-call.tsx` (live, starts on Accept so the browser has a fresh click for microphone and audio) and `talk-call.tsx` (browser backup) both render it. Speaker toggles volume 1.0 / 0.45 on every audio element (`watchAudioVolume` follows the SDK's own audio tags).
+- Voice model: `TTS_MODEL` and `CALLER_VOICE` in `lib/heykoala.ts` are the single source for both the agent config and `/api/tts`. `bulbul:v4-flash` voices are per language (`*_kn_*`, `*_hi_*`, `*_en_*`); `shubh` only exists on `bulbul:v3`.
+- Production on 5 December evening was missing `TOOL_SECRET`, so live calls fell back; the live call only exists on the parent's `/join/<invite>` page, not on `/drill`.
+- A teammate merged PR #4 (lantern theme, dark mode via next-themes, brief content on the landing page, `lib/brief.ts`). Start new work from `origin/main`.
+- If the user's own `npm run dev` is on port 3000, use it instead of starting another, and do not run `next build` at the same time.
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

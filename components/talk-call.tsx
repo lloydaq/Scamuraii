@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CallScreen, mmss, volumeFor, type CallCaption, type CallPhase } from "@/components/call-screen";
 import { Button } from "@/components/ui/button";
-import { Enso } from "@/components/enso";
 import type { Difficulty, Language, ScamType } from "@/lib/scenario";
 
 // The backup for the live voice call. The parent speaks, the browser turns it into text, our server
-// writes the caller's next line, and Hey Koala reads it aloud. It needs no LiveKit address.
+// writes the caller's next line, and Hey Koala reads it aloud. Shown like a real phone call.
 
-type Status = "starting" | "caller" | "you" | "thinking" | "ended" | "error" | "unsupported";
-type Line = { who: "caller" | "parent"; text: string };
+type Activity = "caller" | "you" | "thinking" | null;
 
 type Recognition = {
   lang: string;
@@ -31,11 +30,17 @@ const ARE_YOU_THERE: Record<Language, string> = {
   hi: "हैलो? क्या आप सुन रहे हैं?",
   kn: "ಹಲೋ? ನೀವು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೀರಾ?",
 };
+const ACTIVITY: Record<Exclude<Activity, null>, string> = {
+  caller: "Caller speaking",
+  you: "Listening to you",
+  thinking: "…",
+};
 const MAX_TURNS = 14; // a hard stop so a drill can never run on forever
 const MAX_SILENCES = 2;
 const LISTEN_MS = 14000;
 
 const nowMs = () => Date.now();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function recognitionCtor(): RecognitionCtor | null {
   const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
@@ -48,33 +53,46 @@ const post = (path: string, body: object) =>
 type Props = { invite: string; scamType: ScamType; difficulty: Difficulty; onExit: () => void };
 
 export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
-  const [status, setStatus] = useState<Status>("starting");
+  const [phase, setPhase] = useState<CallPhase>("connecting");
+  const [activity, setActivity] = useState<Activity>(null);
   const [error, setError] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
+  const [captions, setCaptions] = useState<CallCaption[]>([]);
   const [turns, setTurns] = useState(0);
   const [lang, setLang] = useState<Language>("en");
+  const [muted, setMuted] = useState(false);
+  const [speaker, setSpeaker] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
 
   const stopRef = useRef(false);
+  const mutedRef = useRef(false);
+  const speakerRef = useRef(true);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const recRef = useRef<Recognition | null>(null);
   const drillRef = useRef<string | null>(null);
   const finishedRef = useRef(false);
   const startedRef = useRef(0);
-  const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
-  }, [lines, status]);
+    if (phase !== "live") return;
+    const id = setInterval(() => setElapsed(Math.round((nowMs() - startedRef.current) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
 
   useEffect(() => {
     const Ctor = recognitionCtor();
     if (!Ctor) {
       // A tick later, so this is not a state update inside the effect body.
-      const t = setTimeout(() => setStatus("unsupported"), 0);
+      const t = setTimeout(() => {
+        setError("Talking to the caller works in Google Chrome. Please open this link in Chrome, or practise by tapping.");
+        setPhase("error");
+      }, 0);
       return () => clearTimeout(t);
     }
 
     let language: Language = "en";
+    let captionId = 0;
+    const addCaption = (who: CallCaption["who"], text: string) =>
+      setCaptions((c) => [...c, { id: String(captionId++), who, text }]);
 
     async function fetchAudio(text: string): Promise<string> {
       const res = await post("/api/tts", { text: text.slice(0, 590), language });
@@ -85,12 +103,13 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
 
     /** Shows a caller line and plays it. */
     async function say(text: string) {
-      setLines((l) => [...l, { who: "caller", text }]);
-      setStatus("caller");
+      addCaption("caller", text);
+      setActivity("caller");
       const url = await fetchAudio(text);
       if (stopRef.current) return URL.revokeObjectURL(url);
       await new Promise<void>((resolve, reject) => {
         const audio = new Audio(url);
+        audio.volume = volumeFor(speakerRef.current);
         audioRef.current = audio;
         audio.onended = () => resolve();
         audio.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
@@ -98,8 +117,10 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
       }).finally(() => URL.revokeObjectURL(url));
     }
 
-    /** Listens for one thing the parent says. Returns null on silence. */
-    function listen(): Promise<string | null> {
+    /** Listens for one thing the parent says. Returns null on silence. Waits while the microphone is muted. */
+    async function listen(): Promise<string | null> {
+      while (mutedRef.current && !stopRef.current) await sleep(250);
+      if (stopRef.current) return null;
       return new Promise((resolve, reject) => {
         const rec = new Ctor!();
         recRef.current = rec;
@@ -141,19 +162,22 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
         language = data.language;
         setLang(language);
         startedRef.current = nowMs();
+        setPhase("live");
 
-        const history: Line[] = [];
         // The practice notice always comes first, then the caller's opening line.
-        history.push({ who: "caller", text: `${data.disclosure} ${data.opening}` });
+        const history: { who: "caller" | "parent"; text: string }[] = [
+          { who: "caller", text: `${data.disclosure} ${data.opening}` },
+        ];
         await say(`${data.disclosure} ${data.opening}`);
 
         let silences = 0;
         for (let turn = 0; turn < MAX_TURNS && !stopRef.current; turn++) {
-          setStatus("you");
+          setActivity("you");
           const heard = await listen();
           if (stopRef.current) return;
 
           if (!heard) {
+            if (mutedRef.current) continue; // muted on purpose: not silence
             silences++;
             if (silences >= MAX_SILENCES) break; // nobody is there: close it as stopped early
             await say(ARE_YOU_THERE[language]);
@@ -161,9 +185,9 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
           }
           silences = 0;
           history.push({ who: "parent", text: heard });
-          setLines((l) => [...l, { who: "parent", text: heard }]);
+          addCaption("you", heard);
           setTurns(turn + 1);
-          setStatus("thinking");
+          setActivity("thinking");
 
           const reply = await post("/api/talk/turn", { invite, drillId: drillRef.current, history, parentText: heard });
           if (reply.status === 429) throw new Error("Too many calls just now. Please wait a few minutes and try again.");
@@ -175,7 +199,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
           if (out.say) await say(out.say);
           if (out.end) {
             finishedRef.current = true; // the server already closed the drill
-            setStatus("ended");
+            setPhase("ended");
             return;
           }
         }
@@ -190,12 +214,12 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
             stoppedEarly: true,
             hangupSeconds: null,
           }).catch(() => {});
-          setStatus("ended");
+          setPhase("ended");
         }
       } catch (e) {
         if (stopRef.current) return;
         setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
-        setStatus("error");
+        setPhase("error");
       }
     }
     run();
@@ -223,81 +247,54 @@ export function TalkCall({ invite, scamType, difficulty, onExit }: Props) {
         hangupSeconds: Math.round((nowMs() - startedRef.current) / 1000),
       }).catch(() => {});
     }
-    setStatus("ended");
+    setPhase("ended");
   }
 
-  const live = status === "caller" || status === "you" || status === "thinking";
-  const headline: Record<Status, string> = {
-    starting: "Connecting your call…",
-    caller: "The caller is speaking",
-    you: "Your turn: speak now",
-    thinking: "The caller is thinking…",
-    ended: "The call has ended",
-    error: "The call stopped",
-    unsupported: "This browser cannot listen",
-  };
+  function toggleMute() {
+    mutedRef.current = !mutedRef.current;
+    setMuted(mutedRef.current);
+    if (mutedRef.current) recRef.current?.abort(); // stop listening right away
+  }
+
+  function toggleSpeaker() {
+    speakerRef.current = !speakerRef.current;
+    setSpeaker(speakerRef.current);
+    if (audioRef.current) audioRef.current.volume = volumeFor(speakerRef.current);
+  }
+
+  const statusText =
+    phase === "connecting"
+      ? "Calling…"
+      : phase === "live"
+        ? mmss(elapsed)
+        : phase === "ended"
+          ? `Call ended${elapsed ? ` · ${mmss(elapsed)}` : ""}`
+          : "Call failed";
 
   return (
-    <section aria-label="Practice call" className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 pb-16 text-center">
-      <Enso
-        progress={status === "ended" ? 1 : Math.min(turns / MAX_TURNS + 0.1, 0.9)}
-        className={`size-36 text-primary ${status === "you" ? "motion-safe:animate-pulse" : ""}`}
-      />
-      <div role="status">
-        <h1 className="text-3xl font-semibold text-primary">{headline[status]}</h1>
-        {status === "starting" && <p className="mt-2 text-muted-foreground">If your browser asks, please allow the microphone.</p>}
-        {status === "you" && <p className="mt-2 text-muted-foreground">Speak as you would on a real call. This is only practice.</p>}
-        {status === "ended" && (
-          <p className="mt-2 max-w-[44ch] text-muted-foreground">Thank you for practising. Your family can see how it went.</p>
-        )}
-      </div>
-
-      {status === "unsupported" && (
-        <p className="max-w-[44ch] rounded-xl border border-border bg-card px-4 py-3">
-          Talking to the caller works in Google Chrome. Please open this link in Chrome, or practise by tapping instead.
-        </p>
-      )}
-      {status === "error" && (
-        <p role="alert" className="max-w-[44ch] rounded-xl border border-risk/40 bg-risk/5 px-4 py-3 text-risk">
-          {error}
-        </p>
-      )}
-
-      {lines.length > 0 && (
-        <ul aria-live="polite" className="flex w-full flex-col gap-3 text-left">
-          {lines.map((l, i) => (
-            <li
-              key={i}
-              lang={lang}
-              className={
-                l.who === "parent"
-                  ? "ml-10 rounded-xl rounded-br-sm bg-primary px-4 py-3 text-primary-foreground"
-                  : "mr-10 rounded-xl rounded-bl-sm border border-border bg-card px-4 py-3"
-              }
-            >
-              <span className="sr-only">{l.who === "parent" ? "You: " : "Caller: "}</span>
-              {l.text}
-            </li>
-          ))}
-          <div ref={endRef} />
-        </ul>
-      )}
-
-      {live && (
-        <Button
-          variant="outline"
-          size="lg"
-          className="h-16 w-full max-w-sm rounded-xl border-risk text-xl text-risk hover:bg-risk/10 hover:text-risk"
-          onClick={hangUp}
-        >
-          Hang up
-        </Button>
-      )}
-      {(status === "ended" || status === "error" || status === "unsupported") && (
-        <Button size="lg" className="h-14 w-full max-w-sm rounded-xl text-lg" onClick={onExit}>
-          {status === "ended" ? "Practise another call" : "Go back"}
-        </Button>
-      )}
-    </section>
+    <CallScreen
+      phase={phase}
+      statusText={statusText}
+      activity={phase === "live" && activity ? (muted && activity === "you" ? "Microphone muted" : ACTIVITY[activity]) : undefined}
+      captions={captions}
+      lang={lang}
+      progress={phase === "ended" ? 1 : Math.min(turns / MAX_TURNS + 0.1, 0.9)}
+      muted={muted}
+      onToggleMute={toggleMute}
+      speaker={speaker}
+      onToggleSpeaker={toggleSpeaker}
+      onHangUp={hangUp}
+      error={error}
+      footer={
+        <>
+          {phase === "ended" && (
+            <p className="text-center text-white/80">Thank you for practising. Your family can see how it went.</p>
+          )}
+          <Button size="lg" className="h-14 rounded-xl bg-[#eef0ee] text-lg text-[#1f2430] hover:bg-white" onClick={onExit}>
+            {phase === "ended" ? "Done" : "Go back"}
+          </Button>
+        </>
+      }
+    />
   );
 }
