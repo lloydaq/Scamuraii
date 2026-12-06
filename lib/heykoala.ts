@@ -10,6 +10,7 @@ export const CALLER_VOICE: Record<Language, { voice: string; language: string }>
   kn: { voice: "chetan_kn_conversation", language: "kn-IN" },
 };
 const MODEL = TTS_MODEL;
+const TTS_TIMEOUT_MS = 15_000;
 const VOICES = CALLER_VOICE;
 
 /** Returns MP3 audio for `text`. Nothing is stored. */
@@ -18,13 +19,18 @@ export async function synthesize(text: string, language: Language): Promise<Arra
   const base = (process.env.HEYKOALA_BASE_URL || "https://worker.heykoala.ai").trim().replace(/\/$/, "");
   if (!key) throw new Error("HEYKOALA_API_KEY is not set");
 
-  const res = await fetch(`${base}/tts`, {
-    method: "POST",
-    headers: { "X-API-Key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({ provider: PROVIDER, model: MODEL, text, ...VOICES[language] }),
-  });
-  if (!res.ok) throw new Error(`Hey Koala ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return res.arrayBuffer();
+  // A sentence normally takes about 1 s. If a request stalls or fails, try once more rather than going silent.
+  const once = async () => {
+    const res = await fetch(`${base}/tts`, {
+      method: "POST",
+      headers: { "X-API-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: PROVIDER, model: MODEL, text, ...VOICES[language] }),
+      signal: AbortSignal.timeout(TTS_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`Hey Koala ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    return res.arrayBuffer();
+  };
+  return once().catch(once);
 }
 
 /**

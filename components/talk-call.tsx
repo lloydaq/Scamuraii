@@ -19,7 +19,7 @@ type Recognition = {
   start(): void;
   stop(): void;
   abort(): void;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
 };
@@ -62,6 +62,23 @@ function sentences(text: string): string[] {
   }
   return out.length ? out : [text];
 }
+/**
+ * The words of `text` the voice has reached, `fraction` (0 to 1) of the way through its clip. Progress is
+ * measured in letters, so long words take longer, roughly as they do when spoken. The first word shows at once.
+ */
+function wordsUpTo(text: string, fraction: number): string {
+  const words = text.split(/\s+/).filter(Boolean);
+  const total = words.reduce((n, w) => n + w.length, 0);
+  let reached = 0;
+  let shown = 0;
+  for (const w of words) {
+    if (shown > 0 && reached >= fraction * total) break;
+    reached += w.length;
+    shown++;
+  }
+  return words.slice(0, shown).join(" ");
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function recognitionCtor(): RecognitionCtor | null {
@@ -112,6 +129,10 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
       return () => clearTimeout(t);
     }
 
+    // This run stops when it is cleaned up or when the parent hangs up (hangUp sets stopRef).
+    let cancelled = false;
+    stopRef.current = false;
+    const stopped = () => cancelled || stopRef.current;
     let language: Language = "en";
     let captionId = 0;
     const addCaption = (who: CallCaption["who"], text: string) => {
@@ -121,6 +142,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
     };
     const setCaptionText = (id: string, text: string) =>
       setCaptions((c) => c.map((x) => (x.id === id ? { ...x, text } : x)));
+    const removeCaption = (id: string) => setCaptions((c) => c.filter((x) => x.id !== id));
 
     async function fetchAudio(text: string): Promise<string> {
       const res = await post("/api/tts", { text: text.slice(0, 590), language });
@@ -131,26 +153,57 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
 
     /** Shows a caller line and plays it. `audio` is its voice if it was fetched in advance. */
     async function say(text: string, audio?: Promise<string>) {
-      addCaption("caller", text);
-      setActivity("caller");
+      const speak = callerLine();
+      if (audio) return speak(text, audio);
       // Ask for every sentence's voice at once; the first, shortest one is ready soonest and starts playing.
-      const parts = audio ? [audio] : sentences(text).map((s) => fetchAudio(s));
-      parts.forEach((p) => p.catch(() => {}));
-      for (const part of parts) await play(part);
+      const parts = sentences(text).map((sentence) => ({ sentence, audio: fetchAudio(sentence) }));
+      parts.forEach((p) => p.audio.catch(() => {}));
+      for (const p of parts) await speak(p.sentence, p.audio);
     }
 
-    /** Plays one fetched voice clip to the end. */
-    async function play(part: Promise<string>) {
+    /**
+     * One caller caption that fills in word by word in step with the voice. Call the returned function for
+     * each sentence of the line, in order; it plays that sentence and reveals its words as they are spoken.
+     */
+    function callerLine() {
+      let id: string | null = null;
+      let done = "";
+      return async (sentence: string, audio: Promise<string>) => {
+        if (id === null) {
+          id = addCaption("caller", "");
+          setActivity("caller");
+        }
+        const lineId = id;
+        const before = done;
+        await play(audio, (f) => setCaptionText(lineId, `${before} ${wordsUpTo(sentence, f)}`.trim()));
+        done = `${before} ${sentence}`.trim();
+        setCaptionText(lineId, done);
+      };
+    }
+
+    /** Plays one fetched voice clip to the end, reporting how far through it is (0 to 1) as it plays. */
+    async function play(part: Promise<string>, onProgress?: (fraction: number) => void) {
       const url = await part;
-      if (stopRef.current) return URL.revokeObjectURL(url);
+      if (stopped()) return URL.revokeObjectURL(url);
+      let ticker: ReturnType<typeof setInterval> | undefined;
       await new Promise<void>((resolve, reject) => {
         const player = new Audio(url);
         player.volume = volumeFor(speakerRef.current);
         audioRef.current = player;
+        player.onplaying = () => {
+          onProgress?.(0);
+          clearInterval(ticker);
+          ticker = setInterval(() => {
+            if (player.duration > 0 && Number.isFinite(player.duration)) onProgress?.(player.currentTime / player.duration);
+          }, 80);
+        };
         player.onended = () => resolve();
         player.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
         player.play().catch(reject);
-      }).finally(() => URL.revokeObjectURL(url));
+      }).finally(() => {
+        clearInterval(ticker);
+        URL.revokeObjectURL(url);
+      });
     }
 
     /**
@@ -162,23 +215,19 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       const said: string[] = [];
-      let captionId: string | null = null;
+      const speak = callerLine();
       let end: string | null = null;
       let playing: Promise<void> = Promise.resolve();
       let pending = "";
       const onSentence = (sentence: string) => {
         said.push(sentence);
-        if (captionId === null) {
-          captionId = addCaption("caller", sentence);
-          setActivity("caller");
-        } else setCaptionText(captionId, said.join(" "));
         const audio = fetchAudio(sentence);
         audio.catch(() => {});
-        playing = playing.then(() => play(audio));
+        playing = playing.then(() => speak(sentence, audio));
       };
       for (;;) {
         const { done, value } = await reader.read();
-        if (done || stopRef.current) break;
+        if (done || stopped()) break;
         pending += decoder.decode(value, { stream: true });
         const lines = pending.split("\n");
         pending = lines.pop() ?? "";
@@ -195,19 +244,27 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
 
     /** Listens for one thing the parent says. Returns null on silence. Waits while the microphone is muted. */
     async function listen(): Promise<string | null> {
-      while (mutedRef.current && !stopRef.current) await sleep(250);
-      if (stopRef.current) return null;
+      while (mutedRef.current && !stopped()) await sleep(250);
+      if (stopped()) return null;
       return new Promise((resolve, reject) => {
         const rec = new Ctor!();
         recRef.current = rec;
         rec.lang = SPEECH_LANG[language];
         rec.continuous = false;
-        rec.interimResults = false;
+        rec.interimResults = true; // words arrive while the parent is still speaking, for the live caption
         rec.maxAlternatives = 1;
         let heard: string | null = null;
+        let captionId: string | null = null;
         const timer = setTimeout(() => rec.stop(), LISTEN_MS);
         rec.onresult = (e) => {
-          heard = e.results[0]?.[0]?.transcript?.trim() || null;
+          const results = Array.from(e.results);
+          const text = (rs: typeof results) => rs.map((r) => r[0]?.transcript ?? "").join(" ").replace(/\s+/g, " ").trim();
+          // Only words Chrome has settled count as the reply; a mute or hang-up mid-sentence sends nothing.
+          heard = text(results.filter((r) => r.isFinal)) || null;
+          const live = text(results);
+          if (!live) return;
+          if (captionId === null) captionId = addCaption("you", live);
+          else setCaptionText(captionId, live);
         };
         rec.onerror = (e) => {
           if (e.error === "not-allowed" || e.error === "service-not-allowed") {
@@ -217,6 +274,10 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
         };
         rec.onend = () => {
           clearTimeout(timer);
+          if (captionId !== null) {
+            if (heard) setCaptionText(captionId, heard);
+            else removeCaption(captionId);
+          }
           resolve(heard);
         };
         try {
@@ -254,10 +315,10 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
 
         let silences = 0;
         let failures = 0;
-        for (let turn = 0; turn < MAX_TURNS && !stopRef.current; turn++) {
+        for (let turn = 0; turn < MAX_TURNS && !stopped(); turn++) {
           setActivity("you");
           const heard = await listen();
-          if (stopRef.current) return;
+          if (stopped()) return;
 
           if (!heard) {
             if (mutedRef.current) continue; // muted on purpose: not silence
@@ -267,8 +328,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
             continue;
           }
           silences = 0;
-          history.push({ who: "parent", text: heard });
-          addCaption("you", heard);
+          history.push({ who: "parent", text: heard }); // already on screen: the caption filled in as they spoke
           setTurns(turn + 1);
           setActivity("thinking");
 
@@ -276,7 +336,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
           if (reply.status === 429) throw new Error("Too many calls just now. Please wait a few minutes and try again.");
           // The reply streams in; its sentences are spoken as they arrive.
           const out = reply.ok ? await speakStream(reply).catch(() => null) : null;
-          if (stopRef.current) return;
+          if (stopped()) return;
           if (!out) {
             // A hiccup must not end the call: ask them to repeat, like a real bad line.
             failures++;
@@ -295,7 +355,7 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
           }
         }
         // Ran out of turns or the parent went quiet: close the drill as stopped early.
-        if (!stopRef.current && !finishedRef.current && drillRef.current) {
+        if (!stopped() && !finishedRef.current && drillRef.current) {
           finishedRef.current = true;
           await say(GOODBYE[language]).catch(() => {}); // always a proper goodbye, never a sudden stop
           post("/api/drill", {
@@ -309,15 +369,18 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
           setPhase("ended");
         }
       } catch (e) {
-        if (stopRef.current) return;
+        if (stopped()) return;
         setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
         setPhase("error");
       }
     }
-    run();
+    // A tick later, and cancelled on cleanup: React's dev mode mounts twice, and the first mount must not
+    // start a call (it would create a second drill and talk over the real one).
+    const startTimer = setTimeout(run, 0);
 
     return () => {
-      stopRef.current = true;
+      cancelled = true;
+      clearTimeout(startTimer);
       audioRef.current?.pause();
       recRef.current?.abort();
     };

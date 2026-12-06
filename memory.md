@@ -127,6 +127,15 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - The AI report gets slip sizes and the good moves, and praises a good move before advising.
 - Old drills were not re-scored (old slips have no size; rewriting live scores needs the user's go-ahead).
 
+## Timeouts and Kannada scripts (Phase S)
+- `lib/llm.ts`: `chatJsonStream` aborts if the first words take over 8 s (`FIRST_WORDS_MS`), everything over 45 s (`WHOLE_REPLY_MS`); `synthesize` has a 15 s timeout and one retry. Before this, one stalled request froze a call for about a minute.
+- Spoken scripts ("Format: voice"): only step 1's caller line is in the call's language; later steps, title and red flags are English notes. Kannada ignores that instruction, so Kannada spoken scripts are written in English and `translateOpening` translates the opening (limit 500 characters; Kannada runs longer than English). Validation checks native script only on the opening for spoken scripts.
+
+## Captions and dev double mount (Phase R)
+- Talk-mode captions: `callerLine()` in `components/talk-call.tsx` reveals words with `wordsUpTo(text, fraction)` from the clip's playback position; the parent's caption uses interim speech results, but only `isFinal` words become the reply (so mute or hang-up mid-sentence sends nothing).
+- React dev mode mounts effects twice. Effects that start a call must not mark themselves started before their timer runs, and must use a per-run cancel flag (`stopped()`), not only a shared ref.
+- Spoken-call scripts use `noThinking` (Hindi about 6 s). Kannada stays about 13 to 15 s.
+
 ## Live-call config follows the guide only (Phase Q)
 - `buildAgentConfig` returns only the fields in `HeyKoala_API_Integration_Guide (3).pdf`: model_type, system_prompt, first_message, uninterruptible_greeting, stt_config, llm_config, tts_config, tools, vad_config, call_event_webhook. Removed the undocumented thinking_sound, background_sound, max_call_duration, max_silence_seconds, inactivity_timeout, inactivity_message and the reply's metadata (the drill id travels in the /webCall metadata). Tool parameters omit `location` (default body).
 - With max_call_duration gone, the live call relies on the prompt to end (coaching capped at 3 turns, proper ending). The browser talk mode still has its own caps.

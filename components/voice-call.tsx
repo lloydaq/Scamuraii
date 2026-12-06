@@ -71,8 +71,11 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!autoAccept || autoStarted.current) return;
-    autoStarted.current = true;
-    const t = setTimeout(accept, 0);
+    // Marked started only when it really runs: React's dev mode mounts twice and cancels the first timer.
+    const t = setTimeout(() => {
+      autoStarted.current = true;
+      accept();
+    }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- connect once, on mount
   }, [autoAccept]);
