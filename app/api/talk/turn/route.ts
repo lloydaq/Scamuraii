@@ -61,9 +61,16 @@ export async function POST(request: Request) {
     if (!drill || drill.mode !== "voice" || !drill.script) return bad("Drill not found", 404);
     if (drill.ended_at) return new Response(JSON.stringify({ done: true, say: "", end: "hung_up" }) + "\n");
 
-    const { data: slipRows } = await db.from("slips").select("major").eq("drill_id", drill.id);
+    const [{ data: slipRows }, { data: goodRows }] = await Promise.all([
+      db.from("slips").select("major, reply_text").eq("drill_id", drill.id).order("seconds_into_call"),
+      db.from("good_moves").select("text").eq("drill_id", drill.id).order("seconds_into_call"),
+    ]);
     const slipsSoFar = slipRows?.length ?? 0;
     const hadMajor = (slipRows ?? []).some((s) => s.major);
+    // What happened so far, so the ending's feedback can name it (the model sees only the words, not our records).
+    const record =
+      `Slips so far: ${slipRows?.length ? slipRows.map((s) => `"${s.reply_text}"${s.major ? " (major)" : ""}`).join("; ") : "none"}. ` +
+      `Good moves so far: ${goodRows?.length ? goodRows.map((g) => g.text).join("; ") : "none"}.`;
 
     const transcript = history.map((t) => `${t.who === "caller" ? "Caller" : "Person"}: ${t.text}`).join("\n");
     const phase =
@@ -74,15 +81,21 @@ export async function POST(request: Request) {
           : "If you have already started coaching in the conversation above, continue PHASE 2; otherwise stay in PHASE 1 unless this turn is a major slip.";
     // A hard limit so a drill always reaches a proper ending, even if the model keeps going.
     const callerTurns = history.filter((t) => t.who === "caller").length;
+    // The caller pushes back once after the first good move; after a second one the person has won and it ends.
+    const resistedTwice = !hadMajor && (goodRows?.length ?? 0) >= 2;
     const wrapUp =
       callerTurns >= MAX_CALLER_TURNS
-        ? " This call has gone on long enough: give the PROPER ENDING now and set end."
-        : "";
+        ? " This call has gone on long enough: give THE ENDING now and set end."
+        : resistedTwice
+          ? ' They have already resisted at least twice and held firm: stop pressuring. Give THE ENDING now and set end to "hung_up".'
+          : "";
     const system = talkPrompt(drill.script as Scenario, drill.language as Language, drill.scam_type, elder.call_name);
     const user =
       `Conversation so far:\n${transcript || "(the call has just started)"}\n\n` +
-      `Your turns so far: ${callerTurns}. Slips recorded so far: ${slipsSoFar}. ${phase}${wrapUp}\n` +
+      `Your turns so far: ${callerTurns}. ${record} ${phase}${wrapUp}\n` +
       `The person just said: "${b.parentText.trim().slice(0, MAX_TEXT)}"\n` +
+      `If those words say they are hanging up, cutting or ending the call, give THE ENDING now and set end. ` +
+      `THE ENDING always has all three parts: it was a practice call and they are safe; feedback (mention as a mistake only the slips listed above, or say there were none); goodbye.\n` +
       `Write your next turn as JSON.`;
 
 
@@ -109,21 +122,21 @@ export async function POST(request: Request) {
           if (!say) throw new Error("The model returned no speech");
 
           const seconds = Math.max(0, Math.round((Date.now() - new Date(drill.connected_at ?? drill.started_at).getTime()) / 1000));
-          if (typeof raw.good === "string" && raw.good.trim()) {
-            await db.from("good_moves").insert({
-              drill_id: drill.id,
-              text: redactNumbers(raw.good.trim()).slice(0, 200),
-              seconds_into_call: seconds,
-            });
+          // The model sometimes re-reports an earlier slip or good move (often in its ending): record each once.
+          const good = typeof raw.good === "string" ? redactNumbers(raw.good.trim()).slice(0, 200) : "";
+          if (good && !(goodRows ?? []).some((g) => same(g.text, good))) {
+            await db.from("good_moves").insert({ drill_id: drill.id, text: good, seconds_into_call: seconds });
           }
-          if (raw.slip && slipsSoFar < MAJOR_AFTER) {
-            const quote = typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText;
+          const quote = raw.slip
+            ? redactNumbers((typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText).trim()).slice(0, 300) || "(gave in)"
+            : "";
+          if (raw.slip && slipsSoFar < MAJOR_AFTER && !(slipRows ?? []).some((r) => same(r.reply_text, quote))) {
             await db.from("slips").insert({
               drill_id: drill.id,
               step_index: slipsSoFar,
               tactic: toTactic(raw.slip.tactic),
               seconds_into_call: seconds,
-              reply_text: redactNumbers(quote.trim()).slice(0, 300) || "(gave in)",
+              reply_text: quote,
               major: raw.slip.major === true || slipsSoFar + 1 >= MAJOR_AFTER,
             });
           }
@@ -152,6 +165,12 @@ export async function POST(request: Request) {
     console.error(e instanceof Error ? e.message : e);
     return bad("The caller could not reply. Please try again.", 502);
   }
+}
+
+/** Same words, ignoring case, spacing and punctuation. */
+function same(a: string, b: string): boolean {
+  const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return norm(a) === norm(b);
 }
 
 /** The text of the "say" field in a JSON reply that may still be arriving, or null if it has not started. */
