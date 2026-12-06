@@ -120,6 +120,12 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - `waitForScript(callId)` in `lib/calls.ts`: start routes wait up to 20 s for the background script before writing one.
 - Tool-calling agents go silent while a tool runs: always instruct "speak first, then call the tool in the same turn".
 
+## QA notes (Phase N)
+- `expireStaleCalls` judges a "started" call by its drill's `started_at` (not the call's `created_at`); if the drill already ended, the call is set to done.
+- Don't add `md:text-sm` back to `components/ui/input.tsx`: it beats the `text-lg` pages pass in.
+- In `app/globals.css`, use `--app-font-sans` and `--app-font-heading` for plain CSS. Tailwind's `@theme inline` font variables are not defined at runtime, so `var(--font-sans)` is empty in dev.
+- QA was done with a temporary `app/api/dev-auth` route (test users, data peeks); it was deleted afterwards. Recreate it only for testing and never commit it.
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

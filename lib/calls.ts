@@ -53,24 +53,41 @@ export const RING_WINDOW_MS = 60 * 60 * 1000;
 /** A call answered but never finished (the phone closed, or a failure) stops counting after this. */
 const ABANDONED_MS = 20 * 60 * 1000;
 
-/** Marks old unanswered calls and abandoned ones as missed, so opening the parent's page never rings for them. */
+/**
+ * Marks old unanswered calls and abandoned ones as missed, so opening the parent's page never rings for them.
+ * "Abandoned" is judged from when the call was answered (its drill started), not when it was sent: a call
+ * sent long ago but answered a minute ago is still in progress.
+ */
 export async function expireStaleCalls(elderId: string) {
   const db = admin();
   const now = Date.now();
-  await Promise.all([
-    db
-      .from("calls")
-      .update({ status: "missed" })
-      .eq("elder_id", elderId)
-      .eq("status", "pending")
-      .lt("created_at", new Date(now - RING_WINDOW_MS).toISOString()),
-    db
-      .from("calls")
-      .update({ status: "missed" })
-      .eq("elder_id", elderId)
-      .eq("status", "started")
-      .lt("created_at", new Date(now - ABANDONED_MS).toISOString()),
-  ]);
+  await db
+    .from("calls")
+    .update({ status: "missed" })
+    .eq("elder_id", elderId)
+    .eq("status", "pending")
+    .lt("created_at", new Date(now - RING_WINDOW_MS).toISOString());
+
+  // Answered calls that have been "started" for a while: check their drill before deciding.
+  const { data: started } = await db
+    .from("calls")
+    .select("id, drill_id")
+    .eq("elder_id", elderId)
+    .eq("status", "started")
+    .lt("created_at", new Date(now - ABANDONED_MS).toISOString());
+  if (!started?.length) return;
+  const drillIds = started.map((c) => c.drill_id).filter((id): id is string => Boolean(id));
+  const { data: drills } = drillIds.length
+    ? await db.from("drills").select("id, started_at, ended_at").in("id", drillIds)
+    : { data: [] };
+  for (const call of started) {
+    const drill = (drills ?? []).find((d) => d.id === call.drill_id);
+    if (drill?.ended_at) {
+      await db.from("calls").update({ status: "done" }).eq("id", call.id); // it did finish
+    } else if (!drill || now - new Date(drill.started_at).getTime() > ABANDONED_MS) {
+      await db.from("calls").update({ status: "missed" }).eq("id", call.id); // never connected, or left hanging
+    }
+  }
 }
 
 /**

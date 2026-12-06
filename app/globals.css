@@ -168,9 +168,27 @@ body {
   clip-path: polygon(0 55%, 8% 20%, 30% 45%, 55% 15%, 80% 50%, 100% 30%, 100% 70%, 78% 85%, 50% 60%, 25% 90%, 6% 75%);
 }
 
+/*
+ * Font stacks as plain CSS variables. The theme's --font-sans and --font-heading are inlined into utilities
+ * by Tailwind and never exist at runtime, so anything reading var(--font-sans) or var(--font-heading) got
+ * nothing and fell back to Times. These are always defined, on the same element that carries next/font's
+ * --font-body, --font-display, --font-deva and --font-knda classes.
+ */
+:root {
+  --app-font-sans: var(--font-body), var(--font-deva), var(--font-knda), ui-sans-serif, system-ui, sans-serif;
+  --app-font-heading: var(--font-display), var(--font-deva), var(--font-knda), Georgia, serif;
+}
+html {
+  font-family: var(--app-font-sans);
+}
+.font-heading,
+.hanko {
+  font-family: var(--app-font-heading);
+}
+
 /* Headings use the serif display face. */
 h1, h2, h3 {
-  font-family: var(--font-heading);
+  font-family: var(--app-font-heading);
   letter-spacing: -0.01em;
 }
 
