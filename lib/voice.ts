@@ -123,10 +123,14 @@ export function buildAgentConfig(opts: {
     system_prompt: systemPrompt(scenario, language, scamType, callName),
     // The practice-call notice always comes first, word for word, then the caller's opening line.
     first_message: `${scenario.disclosure} ${scenario.steps[0].caller}`,
-    stt_config: { provider: "sarvam", config: { model: "saaras:v3", language: speech } },
+    // English listens with Google Chirp 3 (Hey Koala lists only en-US for it); Hindi and Kannada stay on Sarvam.
+    stt_config:
+      language === "en"
+        ? { provider: "google", config: { model: "chirp_3", language: "en-US" } }
+        : { provider: "sarvam", config: { model: "saaras:v3", language: speech } },
     llm_config: {
       provider: "bedrock",
-      config: { model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", temperature: 0.4 },
+      config: { model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", temperature: 0.3 },
     },
     tts_config: {
       provider: "sarvam",
