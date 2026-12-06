@@ -26,6 +26,7 @@ export async function GET(request: Request) {
       .maybeSingle<DrillRow>();
     if (!drill) return Response.json({ error: "Not found" }, { status: 404 });
     const { count } = await db.from("slips").select("id", { count: "exact", head: true }).eq("drill_id", drill.id);
+    const { data: goods } = await db.from("good_moves").select("text").eq("drill_id", drill.id).order("seconds_into_call");
 
     return Response.json({
       done: Boolean(drill.ended_at),
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
       score: drill.score,
       slips: count ?? 0,
       elderTips: drill.report?.elderTips ?? null,
+      goodMoves: (goods ?? []).map((g) => g.text),
       reportReady: Boolean(drill.report),
     });
   } catch (e) {

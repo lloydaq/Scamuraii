@@ -76,6 +76,7 @@ export async function POST(request: Request) {
           (b.language ?? elder.language) as Language,
           b.difficulty as Difficulty,
           elder.call_name,
+          { voice: true }, // spoken calls need no tap-to-reply choices, and this is much quicker to write
         );
         await db.from("calls").update({ script }).eq("id", call.id).is("script", null);
       } catch (e) {

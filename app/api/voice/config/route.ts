@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { appUrl } from "@/lib/app-url";
 import type { DrillRow } from "@/lib/dashboard";
 import type { Language, Scenario } from "@/lib/scenario";
@@ -20,6 +21,10 @@ export async function POST(request: Request) {
 
     // Slip times are measured from the moment the agent joins.
     await db.from("drills").update({ connected_at: new Date().toISOString() }).eq("id", drill.id).is("connected_at", null);
+
+    // Wake the tools route now, so the agent's first tool call mid-call does not wait for a cold start.
+    const base = appUrl(request);
+    after(() => fetch(`${base}/api/voice/tools/warm`, { method: "POST" }).catch(() => {}));
 
     return Response.json(
       buildAgentConfig({

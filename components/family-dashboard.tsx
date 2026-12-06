@@ -22,6 +22,8 @@ export type Drill = {
   score: number | null;
   report: Report | null;
   slips: Slip[];
+  /** What the parent did well (refused, asked for proof, said they would call family...). */
+  goodMoves?: { text: string; seconds: number }[];
 };
 type Parent = {
   alias: string;
@@ -163,6 +165,20 @@ export function DrillPanel({ drill, lang }: { drill: Drill; lang: Language }) {
         <p className="text-muted-foreground">
           {drill.live ? "No slips so far. They will appear here the moment they happen." : "No slips in this drill."}
         </p>
+      )}
+
+      {drill.goodMoves && drill.goodMoves.length > 0 && (
+        <div>
+          <p className="font-semibold text-safe">What they did well</p>
+          <ul className="mt-2 flex flex-col gap-1">
+            {drill.goodMoves.map((g, i) => (
+              <li key={i} className="flex gap-2">
+                <span aria-hidden="true" className="font-semibold text-safe">✓</span>
+                <span>{g.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {!drill.live && drill.report && (

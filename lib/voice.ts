@@ -67,7 +67,9 @@ ${coaching}
 Then ask them to practise the safe reply out loud, for example "I will hang up and call my family".
 Coaching lasts at most 3 of your turns. As soon as the person says a safe reply in any words (that they will hang up, call the official number, or tell their family), praise them warmly and give the PROPER ENDING in that same turn. Never ask them to repeat it again.
 
-IF THEY HANG UP OR REFUSE. If they clearly refuse, say they will call the official number themselves, or say they are hanging up, drop the role at once, say "Well done, that was a practice call and you did exactly the right thing", and name one or two warning signs they spotted.
+GOOD MOVES. A good move is when the person resists: asks who is calling or for proof, refuses to answer a fishing question, refuses to keep it secret, says they will call the official number or tell their family, refuses to pay or share anything, or hangs up. Notice every one; the family sees them.
+
+WHEN THEY RESIST. The first time they make a good move, do not give up: push back once with more pressure, as a real scammer would (for example "Sir, there is no time to verify, the warrant is already issued"). If they hold firm after that (another good move), or say they are hanging up, drop the role at once and end in at most two short sentences: praise naming what they did right ("Well done, that was a practice call and you did exactly the right thing"), then the goodbye.
 
 PROPER ENDING. Every drill ends the same way: a short recap in one sentence, a warm goodbye such as "Thank you for practising with your family. Take care. Goodbye", and then the drill ends. Never end abruptly or in the middle of a sentence.
 
@@ -80,9 +82,9 @@ HARD SAFETY RULES, ALWAYS:
 function systemPrompt(scenario: Scenario, language: Language, scamType: ScamType, callName?: string | null): string {
   return `${drillRules(scenario, language, scamType, callName)}
 
-TOOLS (never mention them to the person):
-- Call log_red_flag every time a slip happens, with the tactic that worked, a short quote of what they said (never including any number), and severity "minor" or "major". Its reply tells you whether to stay in role or start coaching.
-- Call end_drill once, right before your final goodbye: outcome "hung_up" if they refused or hung up without a major slip, "gave_in" if you coached them after a major slip. After your goodbye, the call ends.`;
+TOOLS (never mention them to the person). Never go silent while a tool runs: always speak your sentence first, then call the tool in the same turn.
+- Call log_red_flag every time a slip happens, after your spoken reply in that turn, with the tactic that worked, a short quote of what they said (never including any number), and severity "minor" or "major". Its reply tells you whether to stay in role or start coaching.
+- Call end_drill once, AFTER you have spoken your final goodbye, in the same turn: outcome "hung_up" if they refused or hung up without a major slip, "gave_in" if you coached them after a major slip; and good_moves, the things they did well as short phrases separated by " | " (for example "asked who was calling | refused to keep it secret | said they would call the bank"), or "none". After end_drill, say nothing more: the call ends.`;
 }
 
 /**
@@ -98,8 +100,8 @@ export function talkPrompt(
   return `${drillRules(scenario, language, scamType, callName)}
 
 You answer one turn at a time. Respond with JSON only:
-{"say": string, "slip": null or {"tactic": one of ${TACTICS.join(", ")}, "quote": string of at most 15 words with no numbers, "major": boolean}, "end": null or "hung_up" or "gave_in"}
-"say" is exactly what you speak next. Set "slip" only on the turn when a slip happens. Set "end" only on your final goodbye turn: "hung_up" if they refused or hung up without a major slip, "gave_in" if you coached them after a major slip.`;
+{"say": string, "slip": null or {"tactic": one of ${TACTICS.join(", ")}, "quote": string of at most 15 words with no numbers, "major": boolean}, "good": null or string, "end": null or "hung_up" or "gave_in"}
+"say" is exactly what you speak next. Set "slip" only on the turn when a slip happens. Set "good" to a short phrase (at most 10 words, in English, no numbers) when the person's last words were a good move, for example "refused to keep it secret". Set "end" only on your final goodbye turn: "hung_up" if they refused or hung up without a major slip, "gave_in" if you coached them after a major slip.`;
 }
 
 export type AgentConfig = ReturnType<typeof buildAgentConfig>;
@@ -165,7 +167,7 @@ export function buildAgentConfig(opts: {
       },
       {
         name: "end_drill",
-        description: "Call this once when the drill is over, just before your goodbye.",
+        description: "Call this once when the drill is over, right after you have spoken your goodbye.",
         method: "POST",
         url: `${appUrl}/api/voice/tools/end-drill`,
         headers: auth,
@@ -174,6 +176,13 @@ export function buildAgentConfig(opts: {
             name: "outcome",
             type: "string",
             description: "hung_up if the person refused or hung up safely, gave_in if you coached them after a slip.",
+            required: true,
+            location: "body",
+          },
+          {
+            name: "good_moves",
+            type: "string",
+            description: "What the person did well, as short English phrases separated by \" | \", without numbers; or \"none\".",
             required: true,
             location: "body",
           },

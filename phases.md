@@ -101,6 +101,14 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] API: `/api/me` returns each parent's finished-drill history; `PATCH /api/me/parents/[id]` edits alias, caller name and language; `DELETE` removes a parent and their calls. Tested: history and summary correct, edits saved, invalid language refused, another user cannot edit or remove, removal works.
 - [ ] Not seen in a browser yet (local login needs the Supabase public key); check it on the website.
 
+## Phase M: Good moves and faster answers (branch feat/good-moves-fast-end)
+- [x] Good moves are recorded and shown to the family ("What they did well" in the call panel: child page, Profile history, old dashboard). Live call: the agent sends them with `end_drill` (`good_moves`, no extra round trip); talk mode: each reply can carry a `good` phrase. Table `good_moves`.
+- [x] The live agent speaks before calling a tool (goodbye first, then `end_drill`; the tool reply tells it not to speak again), and the config webhook warms the tools route so the first tool call is not slowed by a cold start.
+- [x] A real scammer pushes back: after the first good move the caller pressures once more, and only ends when the parent holds firm or hangs up, with at most two short sentences of praise.
+- [x] Answering fixed: the parent answering before the background script was ready made the app write a second full script (21 s). Now spoken calls use a lighter "voice" script (no tap-mode choices, 3 steps, 3 red flags) and answering waits for the one already being written. Measured script writing: English 14.4 s full vs 9.9 s voice (then cut further), Kannada 31.2 s full vs 15.3 s voice. Answering 2 s after sending now takes 5 s (was 21 s); later answers about 0.5 s.
+- [x] Tested in talk mode: caller pushed back twice, ended on the hang-up, 3 good moves recorded, passed with 100.
+- [ ] Live-call path (good_moves on end_drill, speak-first) not tested with a real call here.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

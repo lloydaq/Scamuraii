@@ -114,6 +114,12 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Account changes (name, password) go straight to Supabase Auth from the browser (`updateUser`), no server route.
 - Removing a parent cascades to their drills, slips and calls; the UI asks to confirm with that consequence spelled out.
 
+## Good moves and script speed (Phase M)
+- `good_moves` table holds what the parent did well; slips stay negative-only, so every slip count and the voice pass rule are unchanged.
+- Spoken calls use `generateScenario(..., { voice: true })`: no choices, 3 steps, 3 red flags. The full format (with tap choices) is only for `/api/scenario` (tap mode). Kannada full scripts took 31 s.
+- `waitForScript(callId)` in `lib/calls.ts`: start routes wait up to 20 s for the background script before writing one.
+- Tool-calling agents go silent while a tool runs: always instruct "speak first, then call the tool in the same turn".
+
 ## Design notes
 - Palette (in `app/globals.css`): mist `#eef0ee`, panel `#fafbfa`, ink `#1f2430`, indigo `#2e3f72` (primary), pine `#2f6b55` (safe, `text-safe`), madder `#9c3f37` (risky, `text-risk`), stone `#c5cbc6` (borders). Keep it free of neon and pure black.
 - Fonts are loaded in `app/layout.tsx`: Atkinson Hyperlegible Next (body), Literata (headings), Noto Sans Devanagari and Kannada. Build prints a harmless warning about a missing fallback-font override for Atkinson.

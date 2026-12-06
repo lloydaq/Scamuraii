@@ -54,12 +54,22 @@ export async function POST(request: Request, ctx: { params: Promise<{ tool: stri
 
     if (tool === "end-drill") {
       const hungUp = arg("outcome") === "hung_up";
+      // What they did well, sent with the final save so the agent makes no extra round trip mid-call.
+      const moves = String(arg("good_moves") ?? "")
+        .split("|")
+        .map((m) => redactNumbers(m.trim()).slice(0, 200))
+        .filter((m) => m && !/^none$/i.test(m))
+        .slice(0, 6);
+      if (moves.length) {
+        const seconds = secondsIntoCall(drill);
+        await db.from("good_moves").insert(moves.map((text) => ({ drill_id: drill.id, text, seconds_into_call: seconds })));
+      }
       await finishDrill(drill, {
         endedSafely: hungUp,
         stoppedEarly: false,
         hangupSeconds: hungUp ? secondsIntoCall(drill) : null,
       });
-      return Response.json({ ok: true, instruction: "Drill saved. Say your short, warm goodbye now; the call then ends." });
+      return Response.json({ ok: true, instruction: "Saved. You have already said goodbye: do not speak again. The call ends now." });
     }
 
     return Response.json({ error: "Unknown tool" }, { status: 404 });

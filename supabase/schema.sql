@@ -92,6 +92,16 @@ alter table public.calls add constraint calls_status_check
 alter table public.elders add column call_name text check (call_name is null or char_length(call_name) between 1 and 40);
 -- Migration calls_language: the child can pick a language for each call.
 alter table public.calls add column language text check (language is null or language in ('en','hi','kn'));
+-- Migration good_moves: what the parent did well, shown to the family next to the slips.
+create table public.good_moves (
+  id uuid primary key default gen_random_uuid(),
+  drill_id uuid not null references public.drills(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  seconds_into_call int not null default 0 check (seconds_into_call >= 0),
+  text text not null check (char_length(text) between 1 and 200)
+);
+create index good_moves_drill_id_idx on public.good_moves (drill_id);
+alter table public.good_moves enable row level security;
 alter table public.calls enable row level security;
 
 alter table public.drill_logs enable row level security;

@@ -1,7 +1,7 @@
 import { appUrl } from "@/lib/app-url";
 import { createWebCall } from "@/lib/heykoala";
 import { rateLimit } from "@/lib/rate-limit";
-import { attachDrill, resolveCall } from "@/lib/calls";
+import { attachDrill, resolveCall, waitForScript } from "@/lib/calls";
 import { generateScenario, type Language } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 import { signDrill } from "@/lib/voice";
@@ -40,7 +40,10 @@ export async function POST(request: Request) {
     // Use the script prepared when the child sent the call; only write one now if it is not ready yet.
     // The child may have picked a language for this call; otherwise use the parent's usual one.
     const language = (call.language ?? elder.language) as Language;
-    const scenario = call.script ?? (await generateScenario(call.scamType, language, call.difficulty, elder.call_name));
+    const scenario =
+      call.script ??
+      (call.callId ? await waitForScript(call.callId) : null) ??
+      (await generateScenario(call.scamType, language, call.difficulty, elder.call_name, { voice: true }));
     const { data: drill, error } = await db
       .from("drills")
       .insert({
