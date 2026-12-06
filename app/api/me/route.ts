@@ -1,6 +1,7 @@
 import { requireUser, unauthorized } from "@/lib/auth";
 import { summarize, type DrillRow, type SlipRow } from "@/lib/dashboard";
 import { rateLimit } from "@/lib/rate-limit";
+import { isFamilyTitle } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 
 const LIVE_WINDOW_MS = 15 * 60 * 1000;
@@ -59,7 +60,8 @@ export async function GET(request: Request) {
         return {
           id: e.id,
           alias: e.alias,
-          callName: e.call_name,
+          // An old family title ("Appa") is not a name a stranger would use: show it as not set, so the page asks.
+          callName: e.call_name && !isFamilyTitle(e.call_name) ? e.call_name : null,
           language: e.language,
           inviteToken: e.invite_token,
           linked: Boolean(e.user_id),

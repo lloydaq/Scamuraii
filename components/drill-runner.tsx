@@ -21,7 +21,7 @@ const SCAM_OPTIONS: { value: ScamType; label: string; hint: string }[] = [
   { value: "arrest", label: "Digital arrest call", hint: "A fake officer says you are under “digital arrest” and must stay on the call." },
   { value: "kyc", label: "KYC update call", hint: "Says your bank account will be blocked unless you verify it." },
   { value: "parcel", label: "Parcel fee call", hint: "Says a parcel is held until you pay a small fee." },
-  { value: "relative", label: "Relative in trouble", hint: "A “grandchild” or “nephew” says they urgently need money." },
+  { value: "relative", label: "Relative in trouble", hint: "A stranger says your son or grandson is in trouble and needs money." },
 ];
 const LANGUAGE_OPTIONS: { value: Language; label: string; lang: string }[] = [
   { value: "en", label: "English", lang: "en" },

@@ -149,6 +149,12 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Kannada spoken scripts: the storyline is written in English and only the opening line is translated (`translateOpening`). Script ready in 6.7 to 8.0 s (was 12 to 17 s); answering straight after sending 7.3 s (was 16.3 s). Spoken-script coaching notes and later steps are English notes for the live caller (Hindi script 4.4 to 4.5 s).
 - [x] Tested: a Kannada call end to end, every turn's first words in 1.7 to 2.0 s, "yes, I have UPI" recorded as a small slip, good moves recorded.
 
+## Phase T: Shorter English scripts; relative-in-trouble is a stranger (branch qa/e2e-fixes)
+- [x] English spoken scripts were the slowest (4.9 to 10.9 s, long lines and sometimes 4 steps). Spoken scripts now have length limits (opening under 160 characters, other steps and notes at most 15 words): English 3.2 to 5.5 s, Hindi 3.3 to 3.9 s, Kannada 5.4 to 6.4 s.
+- [x] Relative in trouble: the caller is always a stranger (hospital, police, the relative's friend), never the relative. The opening greets the parent by name, says it is about their son or grandson and asks his name; it never invents one. Telling the caller the relative's name is a small slip; refusing or asking the caller to say it is a good move.
+- [x] Every caller is now a stranger, so "What should a stranger on the phone call them?" takes the parent's name (for example Ramesh Sir). Family titles such as Appa, Amma or Ajji are refused when adding or editing; an old family title shows as not set so the page asks again (until then the caller asks their name).
+- [x] Tested: input rules (Appa and Ajji refused, Ramesh Sir accepted, old Appa shown as not set) and an English relative call: name volunteered = small slip, caller used it, money question = big slip and coaching, good move recorded.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

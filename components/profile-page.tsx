@@ -361,15 +361,17 @@ function EditParent({ parent, onChanged }: { parent: Parent; onChanged: () => vo
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor={`call-${parent.id}`} className="text-base">
-              What the caller calls them
+              What a stranger on the phone calls them
             </Label>
             <Input
               id={`call-${parent.id}`}
               value={callName}
               maxLength={40}
               onChange={(e) => setCallName(e.target.value)}
+              placeholder="Ramesh Sir"
               className="h-12 text-lg"
             />
+            <p className="text-sm text-muted-foreground">Their name, not Appa or Amma: the caller is a stranger.</p>
           </div>
         </div>
         <OptionGroup legend="Usual language" name={`lang-${parent.id}`} value={language} options={LANGUAGE_OPTIONS} onChange={setLanguage} layout="pills" />

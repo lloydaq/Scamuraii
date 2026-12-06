@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { requireUser, unauthorized } from "@/lib/auth";
-import { cleanCallName } from "@/lib/calls";
+import { cleanCallName, NOT_A_FAMILY_TITLE } from "@/lib/calls";
 import { rateLimit } from "@/lib/rate-limit";
-import { LANGUAGES } from "@/lib/scenario";
+import { isFamilyTitle, LANGUAGES } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 
 const MAX_PARENTS = 4;
@@ -24,6 +24,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  if (isFamilyTitle(callName)) return Response.json({ error: NOT_A_FAMILY_TITLE }, { status: 400 });
 
   try {
     const db = admin();

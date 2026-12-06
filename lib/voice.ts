@@ -31,6 +31,9 @@ export function parseToolToken(header: string | null): string | null {
 }
 
 const SPEECH: Record<Language, string> = { en: "en-IN", hi: "hi-IN", kn: "kn-IN" };
+/** The "relative in trouble" call: a stranger fishing for the relative's name, never the relative himself. */
+const RELATIVE_CALL = `THIS CALL: You are a stranger calling about the person's relative (for example from a hospital, a police station, or as the relative's friend). You are never the relative and never speak as him. You do not know the relative's name: in your opening turn, ask which of their relatives you are calling about or what his name is (for example "Sir, I am calling about your grandson... what is his name?"). Once they say a name, use it and tell them he is in trouble and needs money urgently. If they tell you the relative's name, that is a MINOR slip (they gave a scammer a detail it did not have); if they refuse, or ask you to say the name first, that is a good move.`;
+
 /** The role, story, escalation and safety rules shared by the live call and the browser talk mode. */
 function drillRules(scenario: Scenario, language: Language, scamType: ScamType, callName?: string | null): string {
   const script = scenario.steps.map((s, i) => `  ${i + 1}. [${s.tactic}] ${s.caller}`).join("\n");
@@ -43,8 +46,8 @@ LANGUAGE: Speak only in ${LANGUAGES[language]}. Write Hindi in Devanagari and Ka
       : "Keep every turn to one short sentence of at most 12 words (coaching turns at most two short sentences), like a real phone call; this language takes much longer to generate and speak, so brevity matters even more"
   }; short turns come back faster and are easier to follow. No lists, markdown, labels like "Caller:", stage directions or sound effects. The person's words reach you through speech recognition and may be slightly garbled: be forgiving.
 
-ADDRESSING THE PERSON: ${addressingRule(scamType, callName)} This applies in every phase, even if the storyline uses another name.
-
+ADDRESSING THE PERSON: ${addressingRule(callName)} This applies in every phase, even if the storyline uses another name.
+${scamType === "relative" ? `\n${RELATIVE_CALL}\n` : ""}
 PHASE 1, THE CALLER. You are a caller from the fictional organisation named in the storyline (a fictional officer's name is fine). Make it a realistic call of about 6 to 10 of your turns, escalating step by step:
   a) Open with authority and a reason for the call.
   b) Fish for details that fit this kind of scam, one question at a time, using ONLY these safe kinds of question: which bank or branch city they use; whether they use UPI or net banking; whether anyone else is at home with them right now; the names of family members; whether they just received an SMS or call; whether they can go to the bank or an ATM today; whether they will keep this call confidential.

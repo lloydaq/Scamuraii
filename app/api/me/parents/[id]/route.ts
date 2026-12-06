@@ -1,7 +1,7 @@
 import { requireUser, unauthorized } from "@/lib/auth";
-import { cleanCallName } from "@/lib/calls";
+import { cleanCallName, NOT_A_FAMILY_TITLE } from "@/lib/calls";
 import { rateLimit } from "@/lib/rate-limit";
-import { LANGUAGES } from "@/lib/scenario";
+import { isFamilyTitle, LANGUAGES } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -32,6 +32,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (b.callName !== undefined) {
     const callName = cleanCallName(b.callName);
     if (!callName) return Response.json({ error: "Type what the caller should call them (up to 40 letters)." }, { status: 400 });
+    if (isFamilyTitle(callName)) return Response.json({ error: NOT_A_FAMILY_TITLE }, { status: 400 });
     update.call_name = callName;
   }
   if (b.alias !== undefined) {
