@@ -97,6 +97,15 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
 
   async function accept() {
     setPhase("connecting");
+    // Timing of each connection step, sent to the server logs so a slow start can be traced.
+    const t0 = nowMs();
+    const seen = new Set<string>();
+    const trace = (stage: string) => {
+      if (seen.has(stage)) return;
+      seen.add(stage);
+      const body = JSON.stringify({ source: "client-timing", stage, ms: nowMs() - t0, drillId: drillIdRef.current });
+      navigator.sendBeacon?.("/api/voice/events", new Blob([body], { type: "application/json" }));
+    };
     try {
       const res = await fetch("/api/voice/start", {
         method: "POST",
@@ -110,6 +119,7 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
       if (unmountedRef.current || hungUpRef.current) return;
       drillIdRef.current = data.drillId;
       setDrillId(data.drillId);
+      trace("call-created");
       if (data.language) setLanguage(data.language);
 
       const { HeyKoalaCall } = await import("@heykoalaai/client");
@@ -119,6 +129,7 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
       offsRef.current.push(
         call.on("status", (s) => {
           if (unmountedRef.current || hungUpRef.current) return;
+          trace(`status-${s}`);
           if (s === "listening" || s === "thinking" || s === "speaking") {
             clearTimeout(timeoutRef.current);
             if (!startedRef.current) startedRef.current = nowMs();
@@ -168,12 +179,14 @@ export function VoiceCall({ invite, scamType, difficulty, onExit, onFallback, ca
       // If the caller never answers (for example the agent cannot reach our server), do not leave the parent waiting.
       timeoutRef.current = setTimeout(() => {
         if (!startedRef.current) {
+          trace("gave-up");
           call.end().catch(() => {});
           fail("The caller did not answer. You can try again, or talk to the caller in this browser instead.");
         }
       }, CONNECT_TIMEOUT_MS);
 
       await call.start({ token: data.token });
+      trace("joined-room");
     } catch (e) {
       fail(e instanceof Error ? e.message : "The call could not be started. Please try again.");
     }

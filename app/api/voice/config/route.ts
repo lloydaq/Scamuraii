@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     const base = appUrl(request);
     after(() => fetch(`${base}/api/voice/tools/warm`, { method: "POST" }).catch(() => {}));
 
+    console.log(`voice config ${drill.id}: fetched ${Date.now() - new Date(drill.started_at).getTime()} ms after the call was created`);
     return Response.json(
       buildAgentConfig({
         scenario: drill.script as Scenario,

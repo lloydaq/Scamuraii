@@ -40,6 +40,7 @@ export async function POST(request: Request) {
     // Use the script prepared when the child sent the call; only write one now if it is not ready yet.
     // The child may have picked a language for this call; otherwise use the parent's usual one.
     const language = (call.language ?? elder.language) as Language;
+    const t0 = Date.now();
     const scenario =
       call.script ??
       (call.callId ? await waitForScript(call.callId) : null) ??
@@ -61,12 +62,15 @@ export async function POST(request: Request) {
     await attachDrill(call.callId, drill.id);
 
     try {
+      const tCall = Date.now();
       const call = await createWebCall({
         name: elder.alias,
         identity: `drill-${drill.id}`,
         webhookUrl: `${appUrl(request)}/api/voice/config`,
         metadata: { drillId: drill.id, sig: signDrill(drill.id) },
       });
+      // Timing of our part of starting a live call (script ready, Hey Koala room created).
+      console.log(`voice start ${drill.id}: script ${tCall - t0} ms, webCall ${Date.now() - tCall} ms`);
       return Response.json({ drillId: drill.id, token: call.token, language });
     } catch (e) {
       await db.from("drills").delete().eq("id", drill.id); // do not leave a drill that never started
