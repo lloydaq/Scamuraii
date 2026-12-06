@@ -31,12 +31,6 @@ export function parseToolToken(header: string | null): string | null {
 }
 
 const SPEECH: Record<Language, string> = { en: "en-IN", hi: "hi-IN", kn: "kn-IN" };
-const ARE_YOU_THERE: Record<Language, string> = {
-  en: "Hello? Are you still there?",
-  hi: "हैलो? क्या आप सुन रहे हैं?",
-  kn: "ಹಲೋ? ನೀವು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೀರಾ?",
-};
-
 /** The role, story, escalation and safety rules shared by the live call and the browser talk mode. */
 function drillRules(scenario: Scenario, language: Language, scamType: ScamType, callName?: string | null): string {
   const script = scenario.steps.map((s, i) => `  ${i + 1}. [${s.tactic}] ${s.caller}`).join("\n");
@@ -99,14 +93,17 @@ export function talkPrompt(
 ): string {
   return `${drillRules(scenario, language, scamType, callName)}
 
-You answer one turn at a time. Respond with JSON only:
-{"say": string, "slip": null or {"tactic": one of ${TACTICS.join(", ")}, "quote": string of at most 15 words with no numbers, "major": boolean}, "good": null or string, "end": null or "hung_up" or "gave_in"}
-"say" is exactly what you speak next. Set "slip" only on the turn when a slip happens. Set "good" to a short phrase (at most 10 words, in English, no numbers) when the person's last words were a good move, for example "refused to keep it secret". Set "end" only on your final goodbye turn: "hung_up" if they refused or hung up without a major slip, "gave_in" if you coached them after a major slip.`;
+You answer one turn at a time. Respond with JSON only, with the fields in this order:
+{"slip": null or {"tactic": one of ${TACTICS.join(", ")}, "quote": string of at most 15 words with no numbers, "major": boolean}, "say": string, "good": null or string, "end": null or "hung_up" or "gave_in"}
+Decide "slip" first, from the person's last words; then write "say" to match it: if the slip is major, "say" is already the start of PHASE 2 (drop the caller role and tell them it was a practice call). "say" is exactly what you speak next. Set "slip" only on the turn when a slip happens. Set "good" to a short phrase (at most 10 words, in English, no numbers) when the person's last words were a good move, for example "refused to keep it secret". Set "end" only on your final goodbye turn: "hung_up" if they refused or hung up without a major slip, "gave_in" if you coached them after a major slip.`;
 }
 
 export type AgentConfig = ReturnType<typeof buildAgentConfig>;
 
-/** The JSON Hey Koala's agent fetches when a call starts. */
+/**
+ * The JSON Hey Koala's agent fetches when a call starts. Only the fields in Hey Koala's integration guide;
+ * the drill id travels in the /webCall `metadata`, which Hey Koala sends back to the config webhook.
+ */
 export function buildAgentConfig(opts: {
   scenario: Scenario;
   language: Language;
@@ -150,21 +147,18 @@ export function buildAgentConfig(opts: {
             type: "string",
             description: `The pressure tactic that worked. One of: ${TACTICS.join(", ")}.`,
             required: true,
-            location: "body",
           },
           {
             name: "quote",
             type: "string",
             description: "What the person said that showed they gave in, in at most 15 words, without any numbers.",
             required: true,
-            location: "body",
           },
           {
             name: "severity",
             type: "string",
             description: "minor (answered a question, agreed to stay on or keep it secret) or major (agreed to pay, install, open a link, share a code, or started saying a number).",
             required: true,
-            location: "body",
             enum: ["minor", "major"],
           },
         ],
@@ -181,14 +175,12 @@ export function buildAgentConfig(opts: {
             type: "string",
             description: "hung_up if the person refused or hung up safely, gave_in if you coached them after a slip.",
             required: true,
-            location: "body",
           },
           {
             name: "good_moves",
             type: "string",
             description: "What the person did well, as short English phrases separated by \" | \", without numbers; or \"none\".",
             required: true,
-            location: "body",
           },
         ],
       },
@@ -208,13 +200,6 @@ export function buildAgentConfig(opts: {
       resume_false_interruption: true,
       false_interruption_timeout: 0.9,
     },
-    thinking_sound: true,
-    background_sound: false,
-    max_call_duration: 540,
-    max_silence_seconds: 40,
-    inactivity_timeout: 15,
-    inactivity_message: ARE_YOU_THERE[language],
     call_event_webhook: { webhook_url: `${appUrl}/api/voice/events`, call_events: ["room_finished", "participant_left"] },
-    metadata: { drillId, sig: signDrill(drillId) },
   };
 }

@@ -1,14 +1,13 @@
 const BASE_URL = "https://openrouter.ai/api/v1";
 
+type Opts = { maxTokens?: number; fastest?: boolean; noThinking?: boolean };
+
 /**
  * `maxTokens` caps the reply: short replies come back faster. `fastest` asks OpenRouter to route to the
- * lowest-latency provider of the model, for turns of a live conversation.
+ * lowest-latency provider of the model, for turns of a live conversation. `noThinking` turns off the model's
+ * hidden thinking step, which cost about 1 to 1.5 s before the first word of each conversation turn.
  */
-export async function chatJson(
-  system: string,
-  user: string,
-  opts: { maxTokens?: number; fastest?: boolean } = {},
-): Promise<unknown> {
+async function request(system: string, user: string, opts: Opts, stream: boolean): Promise<Response> {
   const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, "");
   if (!key) throw new Error("OPENROUTER_API_KEY is not set");
 
@@ -19,8 +18,10 @@ export async function chatJson(
       model: process.env.OPENROUTER_MODEL || "anthropic/claude-haiku-5.5",
       response_format: { type: "json_object" },
       temperature: 0.8,
+      ...(stream ? { stream: true } : {}),
       ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
       ...(opts.fastest ? { provider: { sort: "latency" } } : {}),
+      ...(opts.noThinking ? { reasoning: { enabled: false } } : {}),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
@@ -28,8 +29,48 @@ export async function chatJson(
     }),
   });
   if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  return res;
+}
 
-  const content: string = (await res.json()).choices?.[0]?.message?.content ?? "";
-  // Models sometimes wrap JSON in code fences despite json_object mode.
-  return JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+// Models sometimes wrap JSON in code fences despite json_object mode.
+const parse = (content: string): unknown => JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+
+export async function chatJson(system: string, user: string, opts: Opts = {}): Promise<unknown> {
+  const res = await request(system, user, opts, false);
+  return parse((await res.json()).choices?.[0]?.message?.content ?? "");
+}
+
+/**
+ * Like `chatJson`, but streams: `onText` gets the reply written so far after every new piece, so a caller
+ * can act on the start of the reply (for example, voice its first sentence) before the model has finished.
+ * Resolves with the parsed JSON, or rejects if the finished reply is not valid JSON.
+ */
+export async function chatJsonStream(
+  system: string,
+  user: string,
+  opts: Opts,
+  onText: (soFar: string) => void,
+): Promise<unknown> {
+  const res = await request(system, user, opts, true);
+  if (!res.body) throw new Error("OpenRouter returned no stream");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let content = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    pending += decoder.decode(value, { stream: true });
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.startsWith("data: ") || line === "data: [DONE]") continue; // ": OPENROUTER PROCESSING" keep-alives too
+      const piece = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
+      if (typeof piece === "string" && piece) {
+        content += piece;
+        onText(content);
+      }
+    }
+  }
+  return parse(content);
 }
