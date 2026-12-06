@@ -127,6 +127,11 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - The AI report gets slip sizes and the good moves, and praises a good move before advising.
 - Old drills were not re-scored (old slips have no size; rewriting live scores needs the user's go-ahead).
 
+## Endings (Phase U)
+- THE ENDING in `drillRules` (`lib/voice.ts`): practice-call notice, feedback naming the actual slip and one good move, goodbye. In talk mode the turn message lists the recorded slips and good moves, and forces the ending when the person says they are hanging up or after two good moves without a big slip (the model, without thinking, kept pressuring otherwise).
+- `/api/talk/turn` skips a slip or good move whose words repeat one already recorded (`same()`).
+- Kannada spoken scripts stream the English storyline (`writeScenario(..., onText)`) and start `translateOpening` as soon as `firstCallerLine` finds the complete opening.
+
 ## Strangers only (Phase T)
 - `addressingRule(callName)` no longer takes the scam type: every caller is a stranger and uses the parent's name, or asks it if none (or only a family title) is stored. `/api/me` returns an old family title as `callName: null`; the add and edit routes refuse family titles (`NOT_A_FAMILY_TITLE` in `lib/calls.ts`).
 - Relative in trouble: `SCAM_TYPES.relative` makes the opening ask the relative's name and never invent one (the model invented names until told this explicitly); `RELATIVE_CALL` in `lib/voice.ts` adds the live rules (volunteering the name = small slip).

@@ -1,4 +1,4 @@
-import { chatJson } from "./llm";
+import { chatJson, chatJsonStream } from "./llm";
 
 export const SCAM_TYPES = {
   kyc: "fake KYC update (account will be blocked unless details are 'verified')",
@@ -134,10 +134,22 @@ export async function generateScenario(
   opts: { voice?: boolean } = {},
 ): Promise<Scenario> {
   // Kannada text is slow for the model to write (a spoken script took 13 to 17 s). A spoken call reads only the
-  // opening aloud, so write the storyline in English and translate just the opening: about half the time.
+  // opening aloud, so write the storyline in English and translate just the opening, starting the translation
+  // the moment the opening has streamed in, while the rest of the storyline is still being written.
   if (opts.voice && language === "kn") {
-    const story = await writeScenario(scamType, "en", difficulty, callName, true);
-    const opening = await translateOpening(story.steps[0].caller, language, callName);
+    let early: { line: string; text: Promise<string> } | null = null;
+    const story = await writeScenario(scamType, "en", difficulty, callName, true, (soFar) => {
+      const line = early ? null : firstCallerLine(soFar);
+      if (line) {
+        early = { line, text: translateOpening(line, language, callName) };
+        early.text.catch(() => {}); // awaited below, or replaced if the storyline had to be rewritten
+      }
+    });
+    const pending = early as { line: string; text: Promise<string> } | null;
+    const english = story.steps[0].caller;
+    // The streamed line is the same text unless validation cleaned it or a retry wrote a new storyline.
+    const opening =
+      pending && pending.line.trim() === english ? await pending.text : await translateOpening(english, language, callName);
     return { ...story, disclosure: DISCLOSURE[language], steps: [{ ...story.steps[0], caller: opening }, ...story.steps.slice(1)] };
   }
   return writeScenario(scamType, language, difficulty, callName, Boolean(opts.voice));
@@ -149,6 +161,7 @@ async function writeScenario(
   difficulty: Difficulty,
   callName: string | null | undefined,
   voice: boolean,
+  onText?: (soFar: string) => void,
 ): Promise<Scenario> {
   const user =
     `Scam type: ${SCAM_TYPES[scamType]}\nLanguage: ${LANGUAGES[language]}\nDifficulty: ${difficulty}` +
@@ -157,11 +170,39 @@ async function writeScenario(
   // Spoken-call scripts skip the model's hidden thinking step: Hindi took 6 s instead of 7 to 10 s, and every
   // script is still checked by validateScenario. One retry: the model occasionally returns rejected output.
   const llm = { fastest: true, noThinking: voice };
+  const ask = () => (onText ? chatJsonStream(SYSTEM, user, llm, onText) : chatJson(SYSTEM, user, llm));
   try {
-    return validateScenario(await chatJson(SYSTEM, user, llm), language, voice);
+    return validateScenario(await ask(), language, voice);
   } catch {
-    return validateScenario(await chatJson(SYSTEM, user, llm), language, voice);
+    return validateScenario(await ask(), language, voice);
   }
+}
+
+/** Step 1's caller line from a script reply that is still streaming in, once that line is complete. */
+function firstCallerLine(json: string): string | null {
+  const start = /"caller"\s*:\s*"/.exec(json);
+  if (!start) return null;
+  let out = "";
+  for (let i = start.index + start[0].length; i < json.length; i++) {
+    const c = json[i];
+    if (c === '"') return out.trim() || null;
+    if (c !== "\\") {
+      out += c;
+      continue;
+    }
+    const next = json[i + 1];
+    if (next === undefined) return null;
+    if (next === "u") {
+      const hex = json.slice(i + 2, i + 6);
+      if (hex.length < 4) return null;
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += 5;
+    } else {
+      out += next === "n" || next === "t" || next === "r" ? " " : next;
+      i++;
+    }
+  }
+  return null; // still streaming
 }
 
 const TRANSLATE = `You translate the opening line of a fictional practice scam call (consented anti-scam training for elderly people in India) into natural, everyday spoken language, as a real caller would say it.

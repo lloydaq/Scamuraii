@@ -155,6 +155,12 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Every caller is now a stranger, so "What should a stranger on the phone call them?" takes the parent's name (for example Ramesh Sir). Family titles such as Appa, Amma or Ajji are refused when adding or editing; an old family title shows as not set so the page asks again (until then the caller asks their name).
 - [x] Tested: input rules (Appa and Ajji refused, Ramesh Sir accepted, old Appa shown as not set) and an English relative call: name volunteered = small slip, caller used it, money question = big slip and coaching, good move recorded.
 
+## Phase U: Natural endings with feedback; Kannada scripts in about 4 s (branch qa/e2e-fixes)
+- [x] THE ENDING replaces the stock goodbye: in natural, varied words the caller says it was a practice call and they are safe, gives short feedback on this call (one thing they did well and, if they slipped, that same slip as the thing to do differently, or that there was no slip), then says goodbye. Indic endings may use three short sentences.
+- [x] Talk mode tells the AI which slips and good moves were recorded, ends the call when the person says they are hanging up or has resisted twice, and records each slip and good move only once (a repeated slip had cut a score from 95 to 80).
+- [x] Kannada scripts: the opening is translated while the English storyline is still streaming. 3.7 to 4.6 s (was 5.4 to 6.4 s).
+- [x] Tested: English and Kannada calls with a small slip (feedback names the actual slip, score 95) and an English call with no slips (praise only).
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.
