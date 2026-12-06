@@ -109,6 +109,14 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Tested in talk mode: caller pushed back twice, ended on the hang-up, 3 good moves recorded, passed with 100.
 - [ ] Live-call path (good_moves on end_drill, speak-first) not tested with a real call here.
 
+## Phase N: End-to-end QA (branch qa/e2e-fixes)
+- [x] 96 API checks run against the dev server with throwaway accounts (all deleted afterwards): public pages, tap practice, old secret-link flow, Supabase settings, sign-in rules, add/edit/remove parents, phone linking, sending calls, ringing, decline, stale calls, talk-mode call end to end (slip, good move, digit redaction, result screen, AI report, child page), live-call fallback, rate limit. 95 passed first time; the one failure is fixed below.
+- [x] Fixed: a call answered more than 20 minutes after it was sent was marked "missed" while still in progress. Stale answered calls are now judged by when their drill started; a finished drill marks its call done.
+- [x] Fixed: text typed in boxes shrank to 14 px on laptop screens (a shared input style overrode every page's larger size). Now 18 px everywhere, as designed for older eyes.
+- [x] Fixed (local dev only): pages fell back to Times because the theme's font variables do not exist at runtime in dev. Fonts now come from plain CSS variables; the live site was already correct.
+- [x] Browser checks: landing, tap practice call to the end screen, family sign-up to dashboard, sign-in redirects, invalid link messages. No console errors.
+- [ ] Still untested here: a real live Hey Koala call on the public site, and native-speaker review of Hindi and Kannada.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.
