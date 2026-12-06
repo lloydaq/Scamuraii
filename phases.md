@@ -137,6 +137,18 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] The agent config sends only the guide's fields. Removed 7 undocumented keys (thinking_sound, background_sound, max_call_duration, max_silence_seconds, inactivity_timeout, inactivity_message, metadata) and the default `location` on tool parameters. /webCall request unchanged (all its fields are in the guide).
 - [ ] Check on a real live call that the agent still ends on time without max_call_duration.
 
+## Phase R: Faster Hindi scripts and word-by-word captions (branch qa/e2e-fixes)
+- [x] Spoken-call scripts skip the model's hidden thinking step: Hindi 5.7 to 6.2 s (was 6.8 to 10.1 s). Kannada unchanged at about 13 to 15 s (its length, not thinking, is the cost). Scripts are still validated.
+- [x] Talk mode: the caller's caption fills in word by word in step with the voice (timed against the playing clip), and the parent's words appear live as they speak (interim speech results; only settled words are sent).
+- [x] Fixed (dev): an answered call stayed on "Calling…" because React's dev double mount cancelled the auto-answer; and the talk call ran twice at once (two drills, duplicate captions, silent audio). Each run now has its own cancel flag and starts a tick later.
+- [x] Checked in Chrome: Hindi call connects, captions reveal word by word, the call ends with a goodbye after silence, no console errors.
+- [ ] Live captions of the parent's own words need a real microphone test.
+
+## Phase S: No more minute-long waits; Kannada scripts in half the time (branch qa/e2e-fixes)
+- [x] Cause of a minute's wait in a Kannada call: a stalled AI request with no timeout (slip at 39 s, next reply at 117 s). Turn replies now give up if no words arrive in 8 s and retry once; scripts and reports give up after 45 s; voice requests after 15 s with one retry.
+- [x] Kannada spoken scripts: the storyline is written in English and only the opening line is translated (`translateOpening`). Script ready in 6.7 to 8.0 s (was 12 to 17 s); answering straight after sending 7.3 s (was 16.3 s). Spoken-script coaching notes and later steps are English notes for the live caller (Hindi script 4.4 to 4.5 s).
+- [x] Tested: a Kannada call end to end, every turn's first words in 1.7 to 2.0 s, "yes, I have UPI" recorded as a small slip, good moves recorded.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.
