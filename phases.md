@@ -23,7 +23,7 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 
 ## Phase C: Live family dashboard and report
 - [x] `/family/[token]` refreshes every 3 seconds (polling, not Supabase Realtime, so no public keys or policies are needed). Shows slips with time into the call, hang-up time and trend, weak-spot tactic with bars, belt, suggested next drill, QR code and copy link for each parent's practice link.
-- [x] Score per drill (100 minus 20 per slip when passed, floor 40; at most 30 when not passed) and belt from passed drills weighted by level (1 point Orange, 3 Green, 6 Black).
+- [x] Score per drill (replaced in Phase O) and belt from passed drills weighted by level (1 point Orange, 3 Green, 6 Black).
 - [x] AI report on finish: tips for the family in English and for the parent in their language, rule-based family tips as fallback. Checked with a real Kannada report.
 - [x] API-level flow test passed end to end; dashboard and join page checked in a browser.
 - [ ] Not yet checked in a browser: a full family drill (the parent's real tap-through), the sign-up form, phone-sized screens, and the deployed site.
@@ -116,6 +116,26 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Fixed (local dev only): pages fell back to Times because the theme's font variables do not exist at runtime in dev. Fonts now come from plain CSS variables; the live site was already correct.
 - [x] Browser checks: landing, tap practice call to the end screen, family sign-up to dashboard, sign-in redirects, invalid link messages. No console errors.
 - [ ] Still untested here: a real live Hey Koala call on the public site, and native-speaker review of Hindi and Kannada.
+
+## Phase O: Fair scoring of the feedback report (branch qa/e2e-fixes)
+- [x] Problem: any slip failed the call and capped the score at 30, and good moves did not count. Real data: a call with 2 slips and 4 good moves scored 10/100.
+- [x] Slips now have a size (`slips.major`, migration `slips_major`). Only a big slip (agreed to pay, install, open a link, share a code) fails the call; a parent who made a small slip and then hung up passes.
+- [x] New score: 100, minus 15 per small slip, minus 35 per big slip, plus 5 per good move (up to 3); passed 50 to 100, not passed 0 to 45.
+- [x] The AI report is told the slip sizes and good moves, and praises what went well first.
+- [x] Tested in talk mode: small slip then hang-up passed with 90 (was not passed, 20); big slip failed with 29; clean call with 2 good moves 100.
+- [ ] Old calls keep their old scores until re-scored (needs approval to change live data).
+
+## Phase P: Faster Hindi and Kannada replies in talk mode (branch qa/e2e-fixes)
+- [x] Measured: the voice is quick in every language (about 1 s per sentence). The wait was the AI reply: 3.7 to 4.9 s in Hindi and Kannada (3.1 s English), voiced only once the whole reply was written.
+- [x] Turn replies now stream (`chatJsonStream` in `lib/llm.ts`, NDJSON from `/api/talk/turn`): each sentence is voiced the moment it is written and played in order, and the caption grows as it arrives.
+- [x] The model's hidden thinking step is off for conversation turns (`noThinking`), which cut about 1 to 1.5 s before the first word. Scripts and reports keep it.
+- [x] So a slip still switches to coaching at once without thinking, the reply JSON now puts "slip" before "say", and the server forces coaching on the next turn once a big slip is recorded.
+- [x] Result, first sentence ready: Hindi 1.4 to 2.2 s (was 3.7 to 3.9), Kannada 1.7 to 2.3 s (was 3.9 to 4.9), English 1.8 to 2.2 s (was 3.1 to 3.5). Slip sizes, good moves, scoring, drill closing and the AI report re-tested.
+- [ ] The live Hey Koala call is unchanged (its speech runs inside Hey Koala); still untested on the public site.
+
+## Phase Q: Live-call config trimmed to the integration guide (branch qa/e2e-fixes)
+- [x] The agent config sends only the guide's fields. Removed 7 undocumented keys (thinking_sound, background_sound, max_call_duration, max_silence_seconds, inactivity_timeout, inactivity_message, metadata) and the default `location` on tool parameters. /webCall request unchanged (all its fields are in the guide).
+- [ ] Check on a real live call that the agent still ends on time without max_call_duration.
 
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).

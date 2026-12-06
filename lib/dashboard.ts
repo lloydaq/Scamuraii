@@ -36,6 +36,8 @@ export type SlipRow = {
   tactic: Tactic;
   seconds_into_call: number;
   reply_text: string;
+  /** A big slip (agreed to pay, install, open a link, share a code). Older rows and tap drills are false. */
+  major?: boolean;
 };
 
 export type ElderSummary = {

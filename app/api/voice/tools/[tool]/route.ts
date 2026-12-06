@@ -32,6 +32,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ tool: stri
     if (tool === "log-red-flag") {
       const { count } = await db.from("slips").select("id", { count: "exact", head: true }).eq("drill_id", drill.id);
       const before = count ?? 0;
+      const major = arg("severity") === "major" || before + 1 >= MAJOR_AFTER;
       if (before < MAX_SLIPS) {
         const quote = redactNumbers(String(arg("quote") ?? "").trim()).slice(0, 300);
         const { error } = await db.from("slips").insert({
@@ -40,10 +41,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ tool: stri
           tactic: toTactic(arg("tactic")),
           seconds_into_call: secondsIntoCall(drill),
           reply_text: quote || "(gave in)",
+          major,
         });
         if (error) throw error;
       }
-      const major = arg("severity") === "major" || before + 1 >= MAJOR_AFTER;
       return Response.json({
         ok: true,
         instruction: major

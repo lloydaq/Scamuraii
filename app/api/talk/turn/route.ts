@@ -1,7 +1,7 @@
 import type { DrillRow } from "@/lib/dashboard";
 import { finishDrill } from "@/lib/finish";
 import { redactNumbers } from "@/lib/redact";
-import { chatJson } from "@/lib/llm";
+import { chatJsonStream } from "@/lib/llm";
 import { rateLimit } from "@/lib/rate-limit";
 import { toTactic, type Language, type Scenario } from "@/lib/scenario";
 import { admin } from "@/lib/supabase";
@@ -10,6 +10,8 @@ import { talkPrompt } from "@/lib/voice";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_HISTORY = 12; // recent turns only: Indic text is token-heavy, and a shorter prompt answers faster
 const MAX_TEXT = 400;
+const MAX_SAY = 560; // the voice endpoint takes at most 600 characters per request
+const MIN_SENTENCE = 25; // shorter sentences are voiced together with the next one
 const bad = (message: string, status = 400) => Response.json({ error: message }, { status });
 
 type Turn = { who: "caller" | "parent"; text: string };
@@ -57,17 +59,18 @@ export async function POST(request: Request) {
       .eq("elder_id", elder.id)
       .maybeSingle<DrillRow>();
     if (!drill || drill.mode !== "voice" || !drill.script) return bad("Drill not found", 404);
-    if (drill.ended_at) return Response.json({ say: "", end: "hung_up" });
+    if (drill.ended_at) return new Response(JSON.stringify({ done: true, say: "", end: "hung_up" }) + "\n");
 
-    const { count } = await db.from("slips").select("id", { count: "exact", head: true }).eq("drill_id", drill.id);
-    const slipsSoFar = count ?? 0;
+    const { data: slipRows } = await db.from("slips").select("major").eq("drill_id", drill.id);
+    const slipsSoFar = slipRows?.length ?? 0;
+    const hadMajor = (slipRows ?? []).some((s) => s.major);
 
     const transcript = history.map((t) => `${t.who === "caller" ? "Caller" : "Person"}: ${t.text}`).join("\n");
     const phase =
       slipsSoFar === 0
         ? "You are in PHASE 1, the caller."
-        : slipsSoFar >= MAJOR_AFTER
-          ? "You must be in PHASE 2, the coach."
+        : hadMajor || slipsSoFar >= MAJOR_AFTER
+          ? "A major slip has happened: you must be in PHASE 2, the coach."
           : "If you have already started coaching in the conversation above, continue PHASE 2; otherwise stay in PHASE 1 unless this turn is a major slip.";
     // A hard limit so a drill always reaches a proper ending, even if the model keeps going.
     const callerTurns = history.filter((t) => t.who === "caller").length;
@@ -82,48 +85,146 @@ export async function POST(request: Request) {
       `The person just said: "${b.parentText.trim().slice(0, MAX_TEXT)}"\n` +
       `Write your next turn as JSON.`;
 
-    // Kannada and Hindi need far more tokens than English, so leave room; and if a reply still comes back
-    // cut off or malformed, try once more rather than ending the call.
-    let raw: TurnReply;
-    try {
-      raw = (await chatJson(system, user, { maxTokens: 1200, fastest: true })) as TurnReply;
-    } catch {
-      raw = (await chatJson(system, user, { fastest: true })) as TurnReply;
-    }
 
-    const say = typeof raw.say === "string" ? trimToSentence(raw.say.trim(), 560) : "";
-    if (!say) throw new Error("The model returned no speech");
+    // Stream the reply: each finished sentence of "say" goes to the browser at once, so its voice can start
+    // while the model is still writing. Hindi and Kannada take the model noticeably longer to write.
+    // Response lines: {"say": sentence} as they are ready, then {"done": true, "say", "end"} or {"error"}.
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (o: object) => controller.enqueue(encoder.encode(JSON.stringify(o) + "\n"));
+        const voiced = sentenceStream((sentence) => send({ say: sentence }));
+        try {
+          // Indic text needs many tokens, so leave room. If a reply comes back cut off or malformed before
+          // anything was said, try once more; once the parent has heard part of it, keep what was said.
+          let raw: TurnReply = {};
+          try {
+            raw = (await chatJsonStream(system, user, { maxTokens: 1200, fastest: true, noThinking: true }, voiced.update)) as TurnReply;
+          } catch (e) {
+            if (!voiced.spoken()) raw = (await chatJsonStream(system, user, { fastest: true, noThinking: true }, voiced.update)) as TurnReply;
+            else console.error("Turn reply incomplete:", e instanceof Error ? e.message : e);
+          }
+          voiced.finish(typeof raw.say === "string" ? raw.say : undefined);
+          const say = voiced.spoken();
+          if (!say) throw new Error("The model returned no speech");
 
-    const seconds = Math.max(0, Math.round((Date.now() - new Date(drill.connected_at ?? drill.started_at).getTime()) / 1000));
-    if (typeof raw.good === "string" && raw.good.trim()) {
-      await db.from("good_moves").insert({
-        drill_id: drill.id,
-        text: redactNumbers(raw.good.trim()).slice(0, 200),
-        seconds_into_call: seconds,
-      });
-    }
-    if (raw.slip && slipsSoFar < MAJOR_AFTER) {
-      const quote = typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText;
-      await db.from("slips").insert({
-        drill_id: drill.id,
-        step_index: slipsSoFar,
-        tactic: toTactic(raw.slip.tactic),
-        seconds_into_call: seconds,
-        reply_text: redactNumbers(quote.trim()).slice(0, 300) || "(gave in)",
-      });
-    }
+          const seconds = Math.max(0, Math.round((Date.now() - new Date(drill.connected_at ?? drill.started_at).getTime()) / 1000));
+          if (typeof raw.good === "string" && raw.good.trim()) {
+            await db.from("good_moves").insert({
+              drill_id: drill.id,
+              text: redactNumbers(raw.good.trim()).slice(0, 200),
+              seconds_into_call: seconds,
+            });
+          }
+          if (raw.slip && slipsSoFar < MAJOR_AFTER) {
+            const quote = typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText;
+            await db.from("slips").insert({
+              drill_id: drill.id,
+              step_index: slipsSoFar,
+              tactic: toTactic(raw.slip.tactic),
+              seconds_into_call: seconds,
+              reply_text: redactNumbers(quote.trim()).slice(0, 300) || "(gave in)",
+              major: raw.slip.major === true || slipsSoFar + 1 >= MAJOR_AFTER,
+            });
+          }
 
-    const end = raw.end === "hung_up" || raw.end === "gave_in" ? raw.end : null;
-    if (end) {
-      await finishDrill(drill, {
-        endedSafely: end === "hung_up",
-        stoppedEarly: false,
-        hangupSeconds: end === "hung_up" ? seconds : null,
-      });
-    }
-    return Response.json({ say, end });
+          const end = raw.end === "hung_up" || raw.end === "gave_in" ? raw.end : null;
+          if (end) {
+            await finishDrill(drill, {
+              endedSafely: end === "hung_up",
+              stoppedEarly: false,
+              hangupSeconds: end === "hung_up" ? seconds : null,
+            });
+          }
+          send({ done: true, say, end });
+        } catch (e) {
+          console.error(e instanceof Error ? e.message : e);
+          send({ error: "The caller could not reply. Please try again." });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(stream, {
+      headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+    });
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
     return bad("The caller could not reply. Please try again.", 502);
   }
+}
+
+/** The text of the "say" field in a JSON reply that may still be arriving, or null if it has not started. */
+function readSay(json: string): string | null {
+  const start = /"say"\s*:\s*"/.exec(json);
+  if (!start) return null;
+  let out = "";
+  for (let i = start.index + start[0].length; i < json.length; i++) {
+    const c = json[i];
+    if (c === '"') break; // the field is complete
+    if (c !== "\\") {
+      out += c;
+      continue;
+    }
+    const next = json[i + 1];
+    if (next === undefined) break; // an escape cut in half: wait for more
+    if (next === "u") {
+      const hex = json.slice(i + 2, i + 6);
+      if (hex.length < 4) break;
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += 5;
+    } else {
+      out += next === "n" || next === "t" || next === "r" ? " " : next;
+      i++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Hands out the caller's words one sentence at a time as the reply streams in. Very short sentences are
+ * joined to the next, and the total is capped at what the voice endpoint takes.
+ */
+function sentenceStream(emit: (sentence: string) => void) {
+  const parts: string[] = [];
+  let used = 0; // characters of "say" already handed out
+  let latest = "";
+  const spoken = () => parts.join(" ");
+  const out = (text: string) => {
+    const t = text.trim();
+    const room = MAX_SAY - spoken().length;
+    if (!t || room <= 1) return;
+    const piece = t.length > room ? trimToSentence(t, room) : t;
+    parts.push(piece);
+    emit(piece);
+  };
+  return {
+    spoken,
+    update(soFar: string) {
+      latest = soFar;
+      const text = readSay(soFar);
+      if (text === null) return;
+      for (;;) {
+        const rest = text.slice(used);
+        const ends = /[.!?।]+(?=\s)/g;
+        let cut = -1;
+        for (let m = ends.exec(rest); m; m = ends.exec(rest)) {
+          const e = m.index + m[0].length;
+          if (rest.slice(0, e).trim().length >= MIN_SENTENCE) {
+            cut = e;
+            break;
+          }
+        }
+        if (cut < 0) return;
+        out(rest.slice(0, cut));
+        used += cut;
+      }
+    },
+    /** Hands out whatever is left once the reply is complete (`full` is the parsed "say", if it parsed). */
+    finish(full?: string) {
+      const text = full ?? readSay(latest) ?? "";
+      out(text.slice(used));
+      used = text.length;
+    },
+  };
 }

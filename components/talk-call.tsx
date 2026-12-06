@@ -114,8 +114,13 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
 
     let language: Language = "en";
     let captionId = 0;
-    const addCaption = (who: CallCaption["who"], text: string) =>
-      setCaptions((c) => [...c, { id: String(captionId++), who, text }]);
+    const addCaption = (who: CallCaption["who"], text: string) => {
+      const id = String(captionId++);
+      setCaptions((c) => [...c, { id, who, text }]);
+      return id;
+    };
+    const setCaptionText = (id: string, text: string) =>
+      setCaptions((c) => c.map((x) => (x.id === id ? { ...x, text } : x)));
 
     async function fetchAudio(text: string): Promise<string> {
       const res = await post("/api/tts", { text: text.slice(0, 590), language });
@@ -131,18 +136,61 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
       // Ask for every sentence's voice at once; the first, shortest one is ready soonest and starts playing.
       const parts = audio ? [audio] : sentences(text).map((s) => fetchAudio(s));
       parts.forEach((p) => p.catch(() => {}));
-      for (const part of parts) {
-        const url = await part;
-        if (stopRef.current) return URL.revokeObjectURL(url);
-        await new Promise<void>((resolve, reject) => {
-          const player = new Audio(url);
-          player.volume = volumeFor(speakerRef.current);
-          audioRef.current = player;
-          player.onended = () => resolve();
-          player.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
-          player.play().catch(reject);
-        }).finally(() => URL.revokeObjectURL(url));
+      for (const part of parts) await play(part);
+    }
+
+    /** Plays one fetched voice clip to the end. */
+    async function play(part: Promise<string>) {
+      const url = await part;
+      if (stopRef.current) return URL.revokeObjectURL(url);
+      await new Promise<void>((resolve, reject) => {
+        const player = new Audio(url);
+        player.volume = volumeFor(speakerRef.current);
+        audioRef.current = player;
+        player.onended = () => resolve();
+        player.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
+        player.play().catch(reject);
+      }).finally(() => URL.revokeObjectURL(url));
+    }
+
+    /**
+     * Reads the caller's streamed reply: each sentence is voiced the moment it arrives and played in order,
+     * so the first words play while the rest are still being written. Returns null if nothing was said.
+     */
+    async function speakStream(res: Response): Promise<{ say: string; end: string | null } | null> {
+      if (!res.body) return null;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      const said: string[] = [];
+      let captionId: string | null = null;
+      let end: string | null = null;
+      let playing: Promise<void> = Promise.resolve();
+      let pending = "";
+      const onSentence = (sentence: string) => {
+        said.push(sentence);
+        if (captionId === null) {
+          captionId = addCaption("caller", sentence);
+          setActivity("caller");
+        } else setCaptionText(captionId, said.join(" "));
+        const audio = fetchAudio(sentence);
+        audio.catch(() => {});
+        playing = playing.then(() => play(audio));
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done || stopRef.current) break;
+        pending += decoder.decode(value, { stream: true });
+        const lines = pending.split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line) as { say?: string; done?: boolean; end?: string | null; error?: string };
+          if (msg.done) end = msg.end ?? null;
+          else if (typeof msg.say === "string" && msg.say) onSentence(msg.say);
+        }
       }
+      await playing;
+      return said.length ? { say: said.join(" "), end } : null;
     }
 
     /** Listens for one thing the parent says. Returns null on silence. Waits while the microphone is muted. */
@@ -226,9 +274,10 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
 
           const reply = await post("/api/talk/turn", { invite, drillId: drillRef.current, history, parentText: heard });
           if (reply.status === 429) throw new Error("Too many calls just now. Please wait a few minutes and try again.");
-          const out = await reply.json().catch(() => ({}));
+          // The reply streams in; its sentences are spoken as they arrive.
+          const out = reply.ok ? await speakStream(reply).catch(() => null) : null;
           if (stopRef.current) return;
-          if (!reply.ok || !out.say) {
+          if (!out) {
             // A hiccup must not end the call: ask them to repeat, like a real bad line.
             failures++;
             history.pop(); // forget the unanswered words; they will say them again
@@ -239,7 +288,6 @@ export function TalkCall({ invite, scamType, difficulty, onExit, callId }: Props
           failures = 0;
 
           history.push({ who: "caller", text: out.say });
-          if (out.say) await say(out.say);
           if (out.end) {
             finishedRef.current = true; // the server already closed the drill
             setPhase("ended");

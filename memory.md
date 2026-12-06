@@ -58,7 +58,7 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Source: `Web Call API — Integration Guide.pdf` (4 pages, Downloads). Flow: our backend calls `POST /webCall` (X-API-Key) with `webhook_url` and `metadata`; response has `token`, `room_name`, `agent_name`; the browser joins LiveKit with the token. The agent POSTs `{room_name, phone_number, metadata}` to the webhook and we must reply within 10 seconds with a config. Config fields: `system_prompt`, `first_message` (spoken word for word), `stt_config`, `llm_config`, `tts_config` (each `{provider, config:{...}}`), `tools` (HTTP tools with `method`, `url`, `headers`, `parameters[{name,type,description,required,location}]`), `thinking_sound`, `background_sound`, `max_call_duration`, `max_silence_seconds`, `inactivity_timeout` and `inactivity_message`, `call_event_webhook`, `metadata`. `{"allow": false}` refuses the call.
 - Providers (from `GET /providers`): LLM `bedrock` (native AWS Bedrock; ids need the `global.` or `apac.` prefix), STT `sarvam` (`saaras:v3`), TTS `sarvam` (`bulbul:v3`, config keys `model`, `language`, `voice`). We use Haiku 4.5 on Bedrock, Sarvam for speech, voice `shubh`.
 - Current live-call settings: Bedrock Haiku 4.5 at temperature 0.3. STT for English is `google` `chirp_3` with `en-US` (Hey Koala lists only en-US for Google, and has no "genai" STT provider); Hindi and Kannada STT stay on Sarvam `saaras:v3`. Listing: `GET /providers?type=stt&provider=google`.
-- Code: `lib/voice.ts` (HMAC credential, system prompt, agent config), `lib/finish.ts` (shared drill closing: score, belt, report), `lib/app-url.ts`, routes under `app/api/voice/`, `components/voice-call.tsx`. A voice drill only counts as passed if the parent hung up and never slipped. The webhook, tools and events are all protected by an HMAC of the drill id keyed by `TOOL_SECRET`.
+- Code: `lib/voice.ts` (HMAC credential, system prompt, agent config), `lib/finish.ts` (shared drill closing: score, belt, report), `lib/app-url.ts`, routes under `app/api/voice/`, `components/voice-call.tsx`. A spoken drill passes if the parent hung up or refused without a big slip (see Scoring below). The webhook, tools and events are all protected by an HMAC of the drill id keyed by `TOOL_SECRET`.
 - Env needed for voice: `TOOL_SECRET` (random string), optional `APP_URL` (public address if it differs from the request origin). No LiveKit address: the browser SDK `@heykoalaai/client` (v0.2.0, maintained at Pace Wisdom) joins with just the token. Its API: `new HeyKoalaCall()`, `start({token})`, `end()`, `toggleMute()`, events `status` (connecting, listening, thinking, speaking, ended), `transcript` ({id, text, final, speaker}), `muted`, `error`, `ended`. Second guide: `HeyKoala_API_Integration_Guide (3).pdf` (Downloads). Sarvam TTS config keys are `model`, `target_language_code`, `speaker`. The Hey Koala agent must be able to reach our webhook, so test on `https://scamuraii.vercel.app`, not localhost or a Vercel preview.
 - Unknowns until a real call: call-end event payload (logged by `/api/voice/events`), whether the agent can hang up by itself, Kannada quality.
 - Tool use tip: PDF text extraction needed `pypdf`, installed only into the session scratch folder (the simple stdlib extractor fails on this PDF).
@@ -120,6 +120,21 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - Spoken calls use `generateScenario(..., { voice: true })`: no choices, 3 steps, 3 red flags. The full format (with tap choices) is only for `/api/scenario` (tap mode). Kannada full scripts took 31 s.
 - `waitForScript(callId)` in `lib/calls.ts`: start routes wait up to 20 s for the background script before writing one.
 - Tool-calling agents go silent while a tool runs: always instruct "speak first, then call the tool in the same turn".
+
+## Scoring (Phase O)
+- `scoreDrill(passed, {minor, major, goods})` in `lib/stats.ts`: 100, minus 15 per small slip, minus 35 per big slip, plus 5 per good move (up to 3). Passed drills score 50 to 100; not passed drills are scaled into 0 to 45, so a pass always beats a fail.
+- Slip size is `slips.major` (voice tool `severity`, talk-mode `slip.major`; the 3rd slip is always big). Only a big slip fails a spoken drill; small slips lower the score. This matches what the prompts already tell the AI ("hung_up" = refused or hung up without a major slip).
+- The AI report gets slip sizes and the good moves, and praises a good move before advising.
+- Old drills were not re-scored (old slips have no size; rewriting live scores needs the user's go-ahead).
+
+## Live-call config follows the guide only (Phase Q)
+- `buildAgentConfig` returns only the fields in `HeyKoala_API_Integration_Guide (3).pdf`: model_type, system_prompt, first_message, uninterruptible_greeting, stt_config, llm_config, tts_config, tools, vad_config, call_event_webhook. Removed the undocumented thinking_sound, background_sound, max_call_duration, max_silence_seconds, inactivity_timeout, inactivity_message and the reply's metadata (the drill id travels in the /webCall metadata). Tool parameters omit `location` (default body).
+- With max_call_duration gone, the live call relies on the prompt to end (coaching capped at 3 turns, proper ending). The browser talk mode still has its own caps.
+
+## Talk-mode speed (Phase P)
+- `/api/talk/turn` answers with NDJSON lines: `{"say": sentence}` as each is ready, then `{"done": true, "say", "end"}` or `{"error"}`. `components/talk-call.tsx` `speakStream` voices and plays each sentence as it arrives.
+- Conversation turns pass `noThinking: true` (OpenRouter `reasoning: {enabled: false}`): Haiku 5.5's hidden thinking added about 1 to 1.5 s before the first word. Without thinking the model must decide `slip` before `say` (field order in `talkPrompt`), or it keeps playing the caller after a big slip.
+- One Kannada turn once took 12 s (provider spike); not handled with a timeout.
 
 ## QA notes (Phase N)
 - `expireStaleCalls` judges a "started" call by its drill's `started_at` (not the call's `created_at`); if the drill already ended, the call is set to done.

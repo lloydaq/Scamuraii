@@ -29,9 +29,15 @@ export type Report = {
 const WEIGHT: Record<Difficulty, number> = { easy: 1, medium: 2, hard: 3 };
 const SCAM_ORDER: ScamType[] = ["arrest", "kyc", "parcel", "relative"];
 
-/** 100 for a clean hang-up, minus 20 per slip (floor 40). A drill that was not passed scores at most 30. */
-export function scoreDrill(endedSafely: boolean, slipCount: number): number {
-  return endedSafely ? Math.max(40, 100 - 20 * slipCount) : Math.max(0, 30 - 10 * slipCount);
+/**
+ * Score out of 100 from what happened on the call: start at 100, lose 15 for each small slip (answered a
+ * question, agreed to stay on or keep it secret) and 35 for each big one (agreed to pay, install, open a
+ * link or share a code), gain 5 for each good move (up to 3). A passed drill always scores 50 to 100;
+ * one not passed is scaled into 0 to 45, so a pass never scores below a fail.
+ */
+export function scoreDrill(passed: boolean, c: { minor: number; major: number; goods: number }): number {
+  const raw = Math.max(0, Math.min(100, 100 - 15 * c.minor - 35 * c.major + 5 * Math.min(c.goods, 3)));
+  return passed ? Math.max(50, raw) : Math.round(raw * 0.45);
 }
 
 /** Belt from passed drills, weighted by difficulty: 1 point Orange, 3 Green, 6 Black. */

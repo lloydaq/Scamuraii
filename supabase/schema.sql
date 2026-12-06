@@ -102,6 +102,9 @@ create table public.good_moves (
 );
 create index good_moves_drill_id_idx on public.good_moves (drill_id);
 alter table public.good_moves enable row level security;
+-- Migration slips_major: a big slip (agreed to pay, install, open a link, share a code) fails the drill;
+-- small slips only lower the score.
+alter table public.slips add column major boolean not null default false;
 alter table public.calls enable row level security;
 
 alter table public.drill_logs enable row level security;
