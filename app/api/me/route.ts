@@ -13,6 +13,7 @@ type CallRow = {
   difficulty: string;
   status: string;
   drill_id: string | null;
+  language: string | null;
 };
 
 // The child's home: their parents, each parent's progress, and every call they sent with its result.
@@ -43,6 +44,9 @@ export async function GET(request: Request) {
     const { data: slips } = drillIds.length
       ? await db.from("slips").select("*").in("drill_id", drillIds).order("seconds_into_call")
       : { data: [] };
+    const { data: goods } = drillIds.length
+      ? await db.from("good_moves").select("drill_id, text, seconds_into_call").in("drill_id", drillIds).order("seconds_into_call")
+      : { data: [] };
 
     const allDrills = (drills ?? []) as DrillRow[];
     const allSlips = (slips ?? []) as SlipRow[];
@@ -61,6 +65,22 @@ export async function GET(request: Request) {
           linked: Boolean(e.user_id),
           consented: Boolean(e.consented_at),
           summary: summarize(mine, mineSlips),
+          // Finished drills, oldest first, for the score chart and the written analysis.
+          history: mine
+            .filter((d) => d.ended_at)
+            .sort((a, b) => a.started_at.localeCompare(b.started_at))
+            .slice(-30)
+            .map((d) => ({
+              id: d.id,
+              startedAt: d.started_at,
+              scamType: d.scam_type,
+              difficulty: d.difficulty,
+              language: d.language,
+              score: d.score,
+              endedSafely: d.ended_safely,
+              hangupSeconds: d.hangup_seconds,
+              slips: mineSlips.filter((s) => s.drill_id === d.id).length,
+            })),
           calls: ((calls ?? []) as CallRow[])
             .filter((c) => c.elder_id === e.id)
             .map((c) => {
@@ -70,6 +90,7 @@ export async function GET(request: Request) {
                 scamType: c.scam_type,
                 difficulty: c.difficulty,
                 status: c.status,
+                language: c.language,
                 createdAt: c.created_at,
                 result: d
                   ? {
@@ -86,6 +107,9 @@ export async function GET(request: Request) {
                       slips: mineSlips
                         .filter((s) => s.drill_id === d.id)
                         .map((s) => ({ tactic: s.tactic, seconds: s.seconds_into_call, text: s.reply_text })),
+                      goodMoves: (goods ?? [])
+                        .filter((g) => g.drill_id === d.id)
+                        .map((g) => ({ text: g.text, seconds: g.seconds_into_call })),
                     }
                   : null,
               };

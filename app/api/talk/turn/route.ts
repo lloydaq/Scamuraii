@@ -8,12 +8,17 @@ import { admin } from "@/lib/supabase";
 import { talkPrompt } from "@/lib/voice";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const MAX_HISTORY = 24;
+const MAX_HISTORY = 12; // recent turns only: Indic text is token-heavy, and a shorter prompt answers faster
 const MAX_TEXT = 400;
 const bad = (message: string, status = 400) => Response.json({ error: message }, { status });
 
 type Turn = { who: "caller" | "parent"; text: string };
-type TurnReply = { say?: unknown; slip?: { tactic?: unknown; quote?: unknown; major?: unknown } | null; end?: unknown };
+type TurnReply = {
+  say?: unknown;
+  slip?: { tactic?: unknown; quote?: unknown; major?: unknown } | null;
+  good?: unknown;
+  end?: unknown;
+};
 
 const MAJOR_AFTER = 3; // a third slip of any kind counts as major, so the caller starts coaching
 const MAX_CALLER_TURNS = 14; // after this many caller turns, the caller must wrap up
@@ -90,6 +95,13 @@ export async function POST(request: Request) {
     if (!say) throw new Error("The model returned no speech");
 
     const seconds = Math.max(0, Math.round((Date.now() - new Date(drill.connected_at ?? drill.started_at).getTime()) / 1000));
+    if (typeof raw.good === "string" && raw.good.trim()) {
+      await db.from("good_moves").insert({
+        drill_id: drill.id,
+        text: redactNumbers(raw.good.trim()).slice(0, 200),
+        seconds_into_call: seconds,
+      });
+    }
     if (raw.slip && slipsSoFar < MAJOR_AFTER) {
       const quote = typeof raw.slip.quote === "string" ? raw.slip.quote : b.parentText;
       await db.from("slips").insert({

@@ -20,7 +20,7 @@ export function AccountLink() {
   if (email) {
     return (
       <Link
-        href="/home"
+        href="/profile"
         title={email}
         className="inline-flex h-11 items-center gap-2 rounded-xl border border-border pl-1.5 pr-4 text-base font-medium hover:bg-secondary"
       >

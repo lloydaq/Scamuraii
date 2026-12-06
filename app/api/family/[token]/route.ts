@@ -31,6 +31,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ token: stri
     const { data: slips } = drillIds.length
       ? await db.from("slips").select("*").in("drill_id", drillIds).order("seconds_into_call")
       : { data: [] };
+    const { data: goods } = drillIds.length
+      ? await db.from("good_moves").select("drill_id, text, seconds_into_call").in("drill_id", drillIds).order("seconds_into_call")
+      : { data: [] };
 
     const now = Date.now();
     return Response.json({
@@ -56,6 +59,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ token: stri
             slips: mineSlips
               .filter((s) => s.drill_id === d.id)
               .map((s) => ({ tactic: s.tactic, seconds: s.seconds_into_call, text: s.reply_text })),
+            goodMoves: (goods ?? [])
+              .filter((g) => g.drill_id === d.id)
+              .map((g) => ({ text: g.text, seconds: g.seconds_into_call })),
           })),
         };
       }),

@@ -82,3 +82,18 @@ export function cleanCallName(value: unknown): string | null {
   const name = value.replace(/["<>{}\[\]\`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
   return name || null;
 }
+
+/**
+ * Waits for the script being written in the background since the child sent the call. Writing a second
+ * one at the same time would only be slower. Returns null if it is not ready in time.
+ */
+export async function waitForScript(callId: string, maxMs = 20000): Promise<Scenario | null> {
+  const db = admin();
+  const until = Date.now() + maxMs;
+  while (Date.now() < until) {
+    const { data } = await db.from("calls").select("script").eq("id", callId).maybeSingle();
+    if (data?.script) return data.script as Scenario;
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  return null;
+}

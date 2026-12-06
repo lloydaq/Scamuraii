@@ -62,7 +62,7 @@ export function weakSpot(counts: Counts): Tactic | null {
   return top && top[1] > 0 ? top[0] : null;
 }
 
-const TIP: Record<Tactic, string> = {
+export const TIP: Record<Tactic, string> = {
   authority:
     "Real officers, banks and couriers never demand action over an unexpected call. Practise the line: \"I will call the official number myself.\"",
   fear: "Threats of arrest or a blocked account are meant to frighten. Genuine agencies send written notices, never phone threats.",

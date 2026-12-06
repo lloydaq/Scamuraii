@@ -95,6 +95,20 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Faster ring: the parent page checks for a call every 2 s (was 4 s) and the "about to ring" pause is 1 s (was 2.5 s), so the phone rings within about 3 s of Send. `/api/parent/me` limit raised to 1500 per 10 minutes because phones on one wifi share an IP.
 - [x] Parent page: "Getting ready…" with the ensō while loading; a large "Turn on ringing" button with one line of explanation; then a "Ready · Keep this page open" card. Home page: "Try a practice call myself" now has a visible outline. Checked in screenshots at phone size.
 
+## Phase L: Kannada speed and the Profile page (branch feat/profile-kannada-speed)
+- [x] Kannada and Hindi turns are capped at one short sentence of about 12 words (they take 3 to 4 times more tokens than English); talk mode voices each sentence separately and in parallel, so the first sentence plays as soon as it is ready; the history sent each turn is the last 12 lines. Measured in Kannada: replies about 64 characters (was about 150), voice 0.8 to 1.1 s (was 1.9 s), first sound 0.5 to 0.7 s. The AI still needs about 4 s per reply in browser mode; the live call is the fast path.
+- [x] Profile page `/profile` (the header's Profile button): tabs for Scores & analysis (belt, calls finished, pass rate, average score, average hang-up time, a written "What we see" analysis from `lib/analysis.ts`, a score-per-call chart with pass marks and hover, weak-spot bars, latest AI tips, action plan), Call history (every call, filter by parent, expandable details), Family members (edit name, caller name and language, re-link a phone, remove with confirmation, add) and Account (name, email, change password, sign out).
+- [x] API: `/api/me` returns each parent's finished-drill history; `PATCH /api/me/parents/[id]` edits alias, caller name and language; `DELETE` removes a parent and their calls. Tested: history and summary correct, edits saved, invalid language refused, another user cannot edit or remove, removal works.
+- [ ] Not seen in a browser yet (local login needs the Supabase public key); check it on the website.
+
+## Phase M: Good moves and faster answers (branch feat/good-moves-fast-end)
+- [x] Good moves are recorded and shown to the family ("What they did well" in the call panel: child page, Profile history, old dashboard). Live call: the agent sends them with `end_drill` (`good_moves`, no extra round trip); talk mode: each reply can carry a `good` phrase. Table `good_moves`.
+- [x] The live agent speaks before calling a tool (goodbye first, then `end_drill`; the tool reply tells it not to speak again), and the config webhook warms the tools route so the first tool call is not slowed by a cold start.
+- [x] A real scammer pushes back: after the first good move the caller pressures once more, and only ends when the parent holds firm or hangs up, with at most two short sentences of praise.
+- [x] Answering fixed: the parent answering before the background script was ready made the app write a second full script (21 s). Now spoken calls use a lighter "voice" script (no tap-mode choices, 3 steps, 3 red flags) and answering waits for the one already being written. Measured script writing: English 14.4 s full vs 9.9 s voice (then cut further), Kannada 31.2 s full vs 15.3 s voice. Answering 2 s after sending now takes 5 s (was 21 s); later answers about 0.5 s.
+- [x] Tested in talk mode: caller pushed back twice, ended on the hang-up, 3 good moves recorded, passed with 100.
+- [ ] Live-call path (good_moves on end_drill, speak-first) not tested with a real call here.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.

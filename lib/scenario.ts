@@ -45,6 +45,7 @@ Hard rules:
 - How to address the listener: follow the "Addressing" line in the request exactly, in every caller line and reaction.
 - The caller must NEVER ask for a real OTP, PIN, card number, CVV, password, Aadhaar, PAN or account number, and must not ask the listener to state specific personal details (name, date of birth, account or ID numbers). Keep requests general, such as "complete the verification" or "follow my instructions". The caller may pressure with urgency, fear, authority, secrecy or payment demands.
 - Write every spoken line, reply and coaching text entirely in the requested language, in natural spoken style. Write Hindi only in Devanagari and Kannada only in Kannada script, never in Latin letters, and write names and family titles in that script too (for example Appa as अप्पा in Hindi or ಅಪ್ಪ in Kannada). Fictional organisation names such as SafeBank Demo may stay in Latin letters. Keep every caller line and reaction under 250 characters.
+- If the request says "Format: voice", the call is spoken, not tapped: leave out "choices" entirely, so each step has only "caller" and "tactic"; write exactly 3 steps and exactly 3 red flags, to keep it short.
 - Respond with JSON only, matching exactly:
 {"title": string, "steps": [{"caller": string, "tactic": string, "choices": [{"text": string, "safe": boolean, "reaction": string}]}], "redFlags": [{"flag": string, "safeResponse": string, "tactic": string}]}
 - "tactic" is exactly one of: authority, fear, secrecy, urgency, payment, link. On a step it names the main pressure that step's "caller" line applies. On a red flag it names the tactic that flag is about. Use a spread of different tactics across steps.
@@ -59,8 +60,9 @@ const ASKS_FOR_SECRET = /\b(otp|pin|cvv|password)\b.{0,40}\b(tell|share|say|give
 
 const isText = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 
-function isStep(s: unknown): s is Step {
+function isStep(s: unknown, voice = false): s is Step {
   const step = s as Partial<Step> | null;
+  if (voice) return isText(step?.caller); // spoken calls need no tap-to-reply choices
   return (
     isText(step?.caller) &&
     Array.isArray(step.choices) &&
@@ -75,7 +77,7 @@ function isStep(s: unknown): s is Step {
 // The voice reads Hindi and Kannada correctly only in their own scripts.
 const NATIVE_SCRIPT: Partial<Record<Language, RegExp>> = { hi: /[\u0900-\u097F]/, kn: /[\u0C80-\u0CFF]/ };
 
-export function validateScenario(raw: unknown, language: Language): Scenario {
+export function validateScenario(raw: unknown, language: Language, voice = false): Scenario {
   const r = raw as Partial<Scenario> | null;
   if (
     !r ||
@@ -83,14 +85,15 @@ export function validateScenario(raw: unknown, language: Language): Scenario {
     !Array.isArray(r.steps) ||
     r.steps.length < 2 ||
     r.steps.length > 5 ||
-    !r.steps.every(isStep) ||
+    !r.steps.every((step) => isStep(step, voice)) ||
     !Array.isArray(r.redFlags) ||
     r.redFlags.length === 0 ||
     !r.redFlags.every((f) => isText(f?.flag) && isText(f?.safeResponse))
   ) {
     throw new Error("Model returned an invalid scenario");
   }
-  const callerText = r.steps.flatMap((s) => [s.caller, ...s.choices.map((c) => c.reaction)]).join(" ");
+  const choicesOf = (s: Step) => (Array.isArray(s.choices) ? s.choices : []);
+  const callerText = r.steps.flatMap((s) => [s.caller, ...choicesOf(s).map((c) => c.reaction)]).join(" ");
   const native = NATIVE_SCRIPT[language];
   if (native && !r.steps.every((s) => native.test(s.caller))) {
     throw new Error("Scenario was not written in the language's own script; rejected");
@@ -107,7 +110,7 @@ export function validateScenario(raw: unknown, language: Language): Scenario {
   const steps = r.steps.map((s) => ({
     caller: spoken(s.caller),
     tactic: toTactic(s.tactic),
-    choices: s.choices.map((c) => ({ ...c, reaction: spoken(c.reaction) })),
+    choices: choicesOf(s).map((c) => ({ ...c, reaction: spoken(c.reaction) })),
   }));
   if (steps.some((s) => !s.caller || s.choices.some((c) => !c.reaction))) {
     throw new Error("Scenario had an empty spoken line");
@@ -117,20 +120,26 @@ export function validateScenario(raw: unknown, language: Language): Scenario {
   };
 }
 
+/**
+ * Writes a fresh scenario. `voice` writes the lighter script used by spoken calls (no tap-to-reply choices),
+ * which is several times shorter, so it is ready much sooner.
+ */
 export async function generateScenario(
   scamType: ScamType,
   language: Language,
   difficulty: Difficulty,
   callName?: string | null,
+  opts: { voice?: boolean } = {},
 ) {
   const user =
     `Scam type: ${SCAM_TYPES[scamType]}\nLanguage: ${LANGUAGES[language]}\nDifficulty: ${difficulty}` +
-    `\nAddressing: ${addressingRule(scamType, callName)}`;
+    `\nAddressing: ${addressingRule(scamType, callName)}` +
+    (opts.voice ? "\nFormat: voice" : "");
   // One retry: the model occasionally returns malformed or rejected output.
   try {
-    return validateScenario(await chatJson(SYSTEM, user), language);
+    return validateScenario(await chatJson(SYSTEM, user, { fastest: true }), language, opts.voice);
   } catch {
-    return validateScenario(await chatJson(SYSTEM, user), language);
+    return validateScenario(await chatJson(SYSTEM, user, { fastest: true }), language, opts.voice);
   }
 }
 
