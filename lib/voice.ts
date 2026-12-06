@@ -127,11 +127,9 @@ export function buildAgentConfig(opts: {
     system_prompt: systemPrompt(scenario, language, scamType, callName),
     // The practice-call notice always comes first, word for word, then the caller's opening line.
     first_message: `${scenario.disclosure} ${scenario.steps[0].caller}`,
-    // English listens with Google Chirp 3 (Hey Koala lists only en-US for it); Hindi and Kannada stay on Sarvam.
-    stt_config:
-      language === "en"
-        ? { provider: "google", config: { model: "chirp_3", language: "en-US" } }
-        : { provider: "sarvam", config: { model: "saaras:v3", language: speech } },
+    // Sarvam for every language. Google Chirp 3 for English was never confirmed on a real call, and the first
+    // live English calls dropped right after the agent fetched this config.
+    stt_config: { provider: "sarvam", config: { model: "saaras:v3", language: speech } },
     llm_config: {
       provider: "bedrock",
       config: { model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", temperature: 0.3 },
@@ -140,17 +138,6 @@ export function buildAgentConfig(opts: {
       provider: "sarvam",
       config: { model: TTS_MODEL, target_language_code: speech, speaker: CALLER_VOICE[language].voice },
     },
-    // Optional: traces each live call in Zespan (development only). Call content is sent to Zespan through Hey Koala.
-    ...(process.env.ZESPAN_API_KEY?.trim()
-      ? {
-          observability: {
-            zespan: {
-              api_key: process.env.ZESPAN_API_KEY.trim(),
-              environment: process.env.ZESPAN_ENVIRONMENT?.trim() || "development",
-            },
-          },
-        }
-      : {}),
     tools: [
       {
         name: "log_red_flag",
