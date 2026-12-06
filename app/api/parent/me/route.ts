@@ -6,7 +6,7 @@ import { admin } from "@/lib/supabase";
 
 // What a linked parent's phone shows: their name, level, and only the calls their family sent that are waiting.
 export async function GET(request: Request) {
-  const limited = rateLimit(request, "parent-me", 600); // the phone checks every few seconds for a new call
+  const limited = rateLimit(request, "parent-me", 1500); // each phone checks every 2 s; phones on one wifi share an IP
   if (limited) return limited;
   const user = await requireUser(request);
   if (!user) return unauthorized();
