@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BellRing, CircleCheck } from "lucide-react";
 import { Enso } from "@/components/enso";
 import { IncomingCall } from "@/components/incoming-call";
 import { TalkCall } from "@/components/talk-call";
@@ -92,10 +93,11 @@ export function ParentHome() {
 
   useEffect(() => {
     const first = setTimeout(load, 0);
-    // Check every few seconds for a call from the family, except while a call is on screen.
+    // Check every 2 seconds for a call from the family, except while a call is on screen,
+    // so the phone rings within about 3 seconds of the family pressing Send.
     const id = setInterval(() => {
       if (!document.hidden && !screen) load();
-    }, 4000);
+    }, 2000);
     return () => {
       clearTimeout(first);
       clearInterval(id);
@@ -131,7 +133,14 @@ export function ParentHome() {
       </div>
     );
   }
-  if (!me) return <p className="mx-auto px-6 py-16 text-muted-foreground">Loading…</p>;
+  if (!me) {
+    return (
+      <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-5 px-6 py-24 text-center">
+        <Enso className="size-24 text-primary motion-safe:animate-pulse" />
+        <p className="text-2xl font-medium text-primary">Getting ready…</p>
+      </div>
+    );
+  }
 
   if (screen && me.inviteToken) {
     const { call } = screen;
@@ -182,25 +191,28 @@ export function ParentHome() {
     >
       <Enso className="size-28 text-primary" />
       <h1 className="text-4xl font-semibold text-primary">Namaste, {me.alias}</h1>
-      <p className="text-xl text-muted-foreground">
-        No practice calls right now. When your family sends one, it will ring here. Keep this page open and the
-        volume up.
-      </p>
       {!ringingOn ? (
         <>
-          <Button size="lg" className="h-16 w-full rounded-xl text-xl" onClick={turnOnRinging}>
+          <p className="text-xl text-muted-foreground">
+            Tap the button once so this phone can ring when your family sends a practice call.
+          </p>
+          <Button size="lg" className="h-20 w-full rounded-2xl text-2xl shadow-md" onClick={turnOnRinging}>
+            <BellRing aria-hidden="true" className="size-7" />
             Turn on ringing
           </Button>
           {soundBlocked && (
-            <p role="alert" className="font-medium text-risk">
+            <p role="alert" className="text-lg font-medium text-risk">
               This phone did not allow sound. Turn the volume up and tap the button again.
             </p>
           )}
         </>
       ) : (
-        <p className="font-medium text-safe">
-          Ringing is on. You should have heard a short ring. Your phone will ring when a call arrives.
-        </p>
+        <div role="status" className="flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-safe/40 bg-card px-6 py-7">
+          <CircleCheck aria-hidden="true" className="size-12 text-safe" />
+          <p className="text-2xl font-semibold text-safe">Ready</p>
+          <p className="text-xl">Keep this page open. Your phone will ring here.</p>
+          <p className="text-base text-muted-foreground">You should have heard a short ring. Keep the volume up.</p>
+        </div>
       )}
       <p className="rounded-full border border-border px-4 py-1 text-base">
         {me.belt} belt · {me.drillsDone ?? 0} practice {me.drillsDone === 1 ? "call" : "calls"} done

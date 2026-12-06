@@ -80,7 +80,11 @@ export default function Home() {
                 </Link>
                 <Link
                   href="/drill"
-                  className={buttonVariants({ variant: "outline", size: "lg", className: "h-14 rounded-xl px-8 text-lg" })}
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "lg",
+                    className: "h-14 rounded-xl bg-card px-8 text-lg text-primary ring-2 ring-primary/50 ring-inset",
+                  })}
                 >
                   Try a practice call myself
                 </Link>
