@@ -92,7 +92,7 @@ const TEXT: Record<
   },
 };
 
-const WAIT_MS = 2500;
+const WAIT_MS = 1000; // a short "about to ring" moment, then it rings
 const RING_FOR_MS = 30000;
 
 type Props = {
