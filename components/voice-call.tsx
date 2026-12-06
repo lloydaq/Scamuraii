@@ -24,7 +24,9 @@ type Props = {
 
 type Agent = "listening" | "thinking" | "speaking" | null;
 
-const CONNECT_TIMEOUT_MS = 15000;
+// How long the agent may take to start speaking. Its first start warms up speech recognition, the AI and the
+// voice; at 15 s we were hanging up on agents that had fetched their settings and were about to speak.
+const CONNECT_TIMEOUT_MS = 45000;
 const nowMs = () => Date.now();
 const ACTIVITY: Record<Exclude<Agent, null>, string> = {
   speaking: "Caller speaking",
