@@ -66,6 +66,8 @@ Set these in `.env.local`. It is gitignored: never commit it and never share the
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase public key (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), used in the browser only to log in |
 | `TOOL_SECRET` | Any long random string. Signs the per-call credentials for the live voice webhook and tools |
 | `APP_URL` | Optional. The public address Hey Koala should call back, if it differs from the site's own address |
+| `ZESPAN_API_KEY` | Optional. Zespan observability key for live calls |
+| `ZESPAN_ENVIRONMENT` | Optional. Zespan environment name, default `development` |
 
 The tables are defined in `supabase/schema.sql`; run it in the Supabase SQL editor to create them. Without the Supabase variables, solo practice calls still work and logging is skipped, but family features need them.
 

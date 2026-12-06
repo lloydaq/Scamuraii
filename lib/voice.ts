@@ -140,6 +140,17 @@ export function buildAgentConfig(opts: {
       provider: "sarvam",
       config: { model: TTS_MODEL, target_language_code: speech, speaker: CALLER_VOICE[language].voice },
     },
+    // Optional: traces each live call in Zespan (development only). Call content is sent to Zespan through Hey Koala.
+    ...(process.env.ZESPAN_API_KEY?.trim()
+      ? {
+          observability: {
+            zespan: {
+              api_key: process.env.ZESPAN_API_KEY.trim(),
+              environment: process.env.ZESPAN_ENVIRONMENT?.trim() || "development",
+            },
+          },
+        }
+      : {}),
     tools: [
       {
         name: "log_red_flag",
