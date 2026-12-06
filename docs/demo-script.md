@@ -14,7 +14,7 @@ Every figure below comes from our idea brief. Say "estimated" where the brief sa
 2. **Supabase, Authentication > Sign In / Providers:** "Allow anonymous sign-ins" is ON (the parent's phone link needs it), "Confirm email" is OFF.
 3. **Demo accounts on `https://scamuraii.vercel.app`:**
    - Laptop (projector): logged in as the family at `/login`. The header shows **Profile**.
-   - One parent added already: name "Appa", "What should the caller call them?" = "Appa", language Kannada.
+   - One parent added already: name "Appa", "What should a stranger on the phone call them?" = "Ramesh Sir" (a real name; family titles such as Appa are refused), language Kannada.
    - Leave the QR code for Appa visible (parent card, "Link Appa's phone"). The judge will scan it.
    - A spare phone of ours, already linked, ringing turned on, as a backup "parent" if the judge's phone misbehaves.
 4. **Devices:** Chrome on both. Phone volume at maximum, not on silent. Laptop sound off (to avoid echo).

@@ -90,6 +90,10 @@ export async function expireStaleCalls(elderId: string) {
   }
 }
 
+/** Shown when the child types a family title (Appa, Amma...) where the caller's name for the parent goes. */
+export const NOT_A_FAMILY_TITLE =
+  "Type their name, such as Ramesh Sir or Lakshmi Madam. The caller is a stranger, so it would never call them Appa or Amma.";
+
 /**
  * How the caller should address a parent, as typed by the child. Kept short and stripped of characters
  * that could be used to smuggle instructions into the AI prompt.

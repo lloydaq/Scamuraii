@@ -127,6 +127,11 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - The AI report gets slip sizes and the good moves, and praises a good move before advising.
 - Old drills were not re-scored (old slips have no size; rewriting live scores needs the user's go-ahead).
 
+## Strangers only (Phase T)
+- `addressingRule(callName)` no longer takes the scam type: every caller is a stranger and uses the parent's name, or asks it if none (or only a family title) is stored. `/api/me` returns an old family title as `callName: null`; the add and edit routes refuse family titles (`NOT_A_FAMILY_TITLE` in `lib/calls.ts`).
+- Relative in trouble: `SCAM_TYPES.relative` makes the opening ask the relative's name and never invent one (the model invented names until told this explicitly); `RELATIVE_CALL` in `lib/voice.ts` adds the live rules (volunteering the name = small slip).
+- Spoken scripts have length limits in the "Format: voice" rule; without them English lines ran 250 to 300 characters.
+
 ## Timeouts and Kannada scripts (Phase S)
 - `lib/llm.ts`: `chatJsonStream` aborts if the first words take over 8 s (`FIRST_WORDS_MS`), everything over 45 s (`WHOLE_REPLY_MS`); `synthesize` has a 15 s timeout and one retry. Before this, one stalled request froze a call for about a minute.
 - Spoken scripts ("Format: voice"): only step 1's caller line is in the call's language; later steps, title and red flags are English notes. Kannada ignores that instruction, so Kannada spoken scripts are written in English and `translateOpening` translates the opening (limit 500 characters; Kannada runs longer than English). Validation checks native script only on the opening for spoken scripts.

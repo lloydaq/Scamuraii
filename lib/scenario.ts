@@ -3,7 +3,8 @@ import { chatJson } from "./llm";
 export const SCAM_TYPES = {
   kyc: "fake KYC update (account will be blocked unless details are 'verified')",
   parcel: "fake parcel delivery fee (a small fee must be paid to release a parcel)",
-  relative: "fake relative in trouble (a 'grandchild' or 'nephew' urgently needs money)",
+  relative:
+    "relative in trouble (an unknown caller, such as a fictional hospital staff member, police constable or the relative's friend, says a close relative of the listener, a son, grandson or nephew, is in trouble and urgently needs money; the caller is never the relative and does not know his name: never invent or say a name for him anywhere; step 1's caller line greets the listener, says who is calling, says it is about their son or grandson, and ends by asking the listener what his name is, for example 'Sir, it is about your grandson. What is his name?'; later steps say he is in trouble and needs money)",
   arrest:
     "digital arrest (a fake officer of the fictional 'Central Cyber Bureau' says the listener's identity is linked to a crime, that they are under 'digital arrest' and must stay on the call, tell no one, and pay an amount for 'verification')",
 } as const;
@@ -45,7 +46,7 @@ Hard rules:
 - How to address the listener: follow the "Addressing" line in the request exactly, in every caller line and reaction.
 - The caller must NEVER ask for a real OTP, PIN, card number, CVV, password, Aadhaar, PAN or account number, and must not ask the listener to state specific personal details (name, date of birth, account or ID numbers). Keep requests general, such as "complete the verification" or "follow my instructions". The caller may pressure with urgency, fear, authority, secrecy or payment demands.
 - Write every spoken line, reply and coaching text entirely in the requested language, in natural spoken style (in "Format: voice" this applies only to step 1's caller line; see that rule). Write Hindi only in Devanagari and Kannada only in Kannada script, never in Latin letters, and write names and family titles in that script too (for example Appa as अप्पा in Hindi or ಅಪ್ಪ in Kannada). Fictional organisation names such as SafeBank Demo may stay in Latin letters. Keep every caller line and reaction under 250 characters.
-- If the request says "Format: voice", the call is spoken, not tapped: leave out "choices" entirely, so each step has only "caller" and "tactic"; write exactly 3 steps and exactly 3 red flags, to keep it short. In this format only step 1's "caller" (the opening, spoken aloud word for word) is in the requested language. Write steps 2 and 3's "caller" as one short plain-English sentence each, describing what the caller says next (the live caller says it in the requested language), and write "title" and each red flag's "flag" and "safeResponse" in short plain English: these are notes for the live caller and coach, never read aloud.
+- If the request says "Format: voice", the call is spoken, not tapped: leave out "choices" entirely, so each step has only "caller" and "tactic"; write exactly 3 steps and exactly 3 red flags, to keep it short. Keep it brief: step 1's caller line under 160 characters, every other step, the title and each red flag at most 15 words. In this format only step 1's "caller" (the opening, spoken aloud word for word) is in the requested language. Write steps 2 and 3's "caller" as one short plain-English sentence each, describing what the caller says next (the live caller says it in the requested language), and write "title" and each red flag's "flag" and "safeResponse" in short plain English: these are notes for the live caller and coach, never read aloud.
 - Respond with JSON only, matching exactly:
 {"title": string, "steps": [{"caller": string, "tactic": string, "choices": [{"text": string, "safe": boolean, "reaction": string}]}], "redFlags": [{"flag": string, "safeResponse": string, "tactic": string}]}
 - "tactic" is exactly one of: authority, fear, secrecy, urgency, payment, link. On a step it names the main pressure that step's "caller" line applies. On a red flag it names the tactic that flag is about. Use a spread of different tactics across steps.
@@ -136,7 +137,7 @@ export async function generateScenario(
   // opening aloud, so write the storyline in English and translate just the opening: about half the time.
   if (opts.voice && language === "kn") {
     const story = await writeScenario(scamType, "en", difficulty, callName, true);
-    const opening = await translateOpening(story.steps[0].caller, language, scamType, callName);
+    const opening = await translateOpening(story.steps[0].caller, language, callName);
     return { ...story, disclosure: DISCLOSURE[language], steps: [{ ...story.steps[0], caller: opening }, ...story.steps.slice(1)] };
   }
   return writeScenario(scamType, language, difficulty, callName, Boolean(opts.voice));
@@ -151,7 +152,7 @@ async function writeScenario(
 ): Promise<Scenario> {
   const user =
     `Scam type: ${SCAM_TYPES[scamType]}\nLanguage: ${LANGUAGES[language]}\nDifficulty: ${difficulty}` +
-    `\nAddressing: ${addressingRule(scamType, callName)}` +
+    `\nAddressing: ${addressingRule(callName)}` +
     (voice ? "\nFormat: voice" : "");
   // Spoken-call scripts skip the model's hidden thinking step: Hindi took 6 s instead of 7 to 10 s, and every
   // script is still checked by validateScenario. One retry: the model occasionally returns rejected output.
@@ -168,8 +169,8 @@ Write only in the target language's own script, never Latin letters, except fict
 Respond with JSON only: {"line": string}`;
 
 /** The opening line in the call's language, checked like a script line. One retry. */
-async function translateOpening(line: string, language: Language, scamType: ScamType, callName?: string | null) {
-  const user = `Target language: ${LANGUAGES[language]}\nAddressing: ${addressingRule(scamType, callName)}\nLine: ${line}`;
+async function translateOpening(line: string, language: Language, callName?: string | null) {
+  const user = `Target language: ${LANGUAGES[language]}\nAddressing: ${addressingRule(callName)}\nLine: ${line}`;
   const native = NATIVE_SCRIPT[language];
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = (await chatJson(TRANSLATE, user, { fastest: true, noThinking: true }).catch(() => null)) as { line?: unknown } | null;
@@ -196,14 +197,13 @@ export function isFamilyTitle(name: string): boolean {
 }
 
 /**
- * How the caller addresses the parent. A relative uses the family's name for them. A stranger uses a real
- * name if the family gave one; if the family only gave a title like "Appa", the stranger asks their name.
+ * How the caller addresses the parent. Every caller is a stranger, so it uses the name the family gave for a
+ * stranger to use; if there is none (or only a family title like "Appa", from before), it asks their name.
  */
-export function addressingRule(scamType: ScamType, callName?: string | null): string {
-  if (callName && (scamType === "relative" || !isFamilyTitle(callName))) {
+export function addressingRule(callName?: string | null): string {
+  if (callName && !isFamilyTitle(callName)) {
     return `Call them "${callName}" every time you address them. Never call them by any other name or family title (such as Appa, Amma, Grandma or uncle).`;
   }
-  if (scamType === "relative") return "Address them warmly as a close relative would, without inventing a name.";
   return (
     "You do not know their name" +
     (callName ? ` ("${callName}" is only what their family calls them; never use it)` : "") +

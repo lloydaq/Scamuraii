@@ -50,7 +50,7 @@ const SCAM_OPTIONS: { value: ScamType; label: string; hint: string }[] = [
   { value: "arrest", label: "Digital arrest", hint: "A fake officer says they are under arrest and must stay on the call." },
   { value: "kyc", label: "KYC update", hint: "Says their bank account will be blocked unless they verify it." },
   { value: "parcel", label: "Parcel fee", hint: "Says a parcel is held until they pay a small fee." },
-  { value: "relative", label: "Relative in trouble", hint: "A “grandchild” or “nephew” urgently needs money." },
+  { value: "relative", label: "Relative in trouble", hint: "A stranger says your son or grandson is in trouble and needs money." },
 ];
 const LEVEL_OPTIONS: { value: Difficulty; label: string; hint: string }[] = [
   { value: "easy", label: "Easy", hint: "Obvious signs" },
@@ -105,7 +105,7 @@ export function AddParent({ onAdded }: { onAdded: () => void }) {
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="callname" className="text-base">
-          What should the caller call them?
+          What should a stranger on the phone call them?
         </Label>
         <Input
           id="callname"
@@ -115,7 +115,7 @@ export function AddParent({ onAdded }: { onAdded: () => void }) {
           className="h-12 text-lg"
         />
         <p className="text-base text-muted-foreground">
-          The AI caller uses exactly this name on every call, for example Ramesh Sir, Amma or Ajji.
+          Their name, the way a stranger on the phone would say it, for example Ramesh Sir or Lakshmi Madam. Not Appa or Amma: the caller never knows family names.
         </p>
       </div>
       <OptionGroup legend="Language for their calls" name="new-language" value={language} options={LANGUAGE_OPTIONS} onChange={setLanguage} layout="pills" />
@@ -190,9 +190,9 @@ function CallNameEditor({ parent, onSaved }: { parent: Parent; onSaved: () => vo
   return (
     <form onSubmit={save} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
       <Label htmlFor={`callname-${parent.id}`} className="text-base">
-        What should the caller call {parent.alias}?
+        What should a stranger on the phone call {parent.alias}?
       </Label>
-      <p className="text-base text-muted-foreground">The AI caller uses exactly this, for example Ramesh Sir, Amma or Ajji.</p>
+      <p className="text-base text-muted-foreground">Their name, the way a stranger on the phone would say it, for example Ramesh Sir or Lakshmi Madam. Not Appa or Amma: the caller never knows family names.</p>
       <div className="flex flex-wrap gap-2">
         <Input
           id={`callname-${parent.id}`}
