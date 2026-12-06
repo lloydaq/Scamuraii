@@ -127,6 +127,12 @@ Consented, realistic fire drills for scam calls, for elderly users in India. The
 - The AI report gets slip sizes and the good moves, and praises a good move before advising.
 - Old drills were not re-scored (old slips have no size; rewriting live scores needs the user's go-ahead).
 
+## Live calls on Vercel (Phase V)
+- Production has no `TOOL_SECRET` on purpose (moved to Preview on 6 December 2026): calls use the browser talk mode. Live Hey Koala calls on the public site timed out at the page's 15 s connect limit after the agent fetched its config; not yet solved.
+- Zespan was tried and removed; it did not cause the failures. Do not re-add it without a working live call first.
+- Hey Koala lists only `model` as a Bedrock `llm_config` field; we also send `temperature`. Check this if the agent never speaks.
+- Logs on the Hobby plan last 1 hour: read them right after a test call. Drill `connected_at` shows when Hey Koala fetched the config.
+
 ## Endings (Phase U)
 - THE ENDING in `drillRules` (`lib/voice.ts`): practice-call notice, feedback naming the actual slip and one good move, goodbye. In talk mode the turn message lists the recorded slips and good moves, and forces the ending when the person says they are hanging up or after two good moves without a big slip (the model, without thinking, kept pressuring otherwise).
 - `/api/talk/turn` skips a slip or good move whose words repeat one already recorded (`same()`).

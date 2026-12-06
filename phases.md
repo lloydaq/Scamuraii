@@ -161,6 +161,13 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] Kannada scripts: the opening is translated while the English storyline is still streaming. 3.7 to 4.6 s (was 5.4 to 6.4 s).
 - [x] Tested: English and Kannada calls with a small slip (feedback names the actual slip, score 95) and an English call with no slips (praise only).
 
+## Phase V: First live calls on the public site (6 December 2026)
+- [x] Zespan observability added (PR #22) and removed again (PR #23); it was not the cause of the failures below.
+- [x] Finding: before today `TOOL_SECRET` was not set on Vercel, so every call on the public site used the browser talk mode; real live Hey Koala calls had never run there.
+- [x] With `TOOL_SECRET` set, three English live calls failed the same way: Hey Koala fetched `/api/voice/config` 2 to 3 s after the start, then the page showed "The caller did not answer" and hung up at its 15 s connect timeout (each call ended 15 to 18 s after starting, no slips).
+- [x] For the demo: `TOOL_SECRET` and `ZESPAN_API_KEY` moved from Production to Preview on Vercel (values kept), and production redeployed, so calls use the working browser talk mode.
+- [ ] To retry live calls: merge `fix/live-call-connect-timeout` (45 s connect timeout) and `chore/live-call-timing` (logs each start-up step), move `TOOL_SECRET` back to Production, redeploy, make one call and read the timings. If the agent still never speaks, the next suspect is `temperature` in the Bedrock `llm_config` (Hey Koala lists only `model` as an accepted Bedrock field).
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.
