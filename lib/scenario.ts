@@ -33,7 +33,7 @@ export type Scenario = {
 };
 
 // Fixed by code, never by the model, so a drill always starts as a clear practice call.
-const DISCLOSURE: Record<Language, string> = {
+export const DISCLOSURE: Record<Language, string> = {
   en: "This is a practice call from Scamuraii. It is a training exercise, not a real call. You can stop at any time.",
   hi: "यह Scamuraii की ओर से एक अभ्यास कॉल है। यह केवल प्रशिक्षण है, असली कॉल नहीं। आप किसी भी समय रोक सकते हैं।",
   kn: "ಇದು Scamuraii ಯಿಂದ ಅಭ್ಯಾಸದ ಕರೆ. ಇದು ತರಬೇತಿ ಮಾತ್ರ, ನಿಜವಾದ ಕರೆ ಅಲ್ಲ. ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ನಿಲ್ಲಿಸಬಹುದು.",

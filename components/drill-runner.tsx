@@ -42,16 +42,55 @@ const YOUR_TURN: Record<Language, string> = {
 
 const RATE_LIMIT_MESSAGE = "Too many practice calls just now. Please wait a few minutes and try again.";
 
-async function fetchAudio(text: string, language: Language): Promise<string> {
+/**
+ * The caller's line as an audio URL, or null when the voice service is unavailable (for example its key has run
+ * out): the line is then read with the browser's own voice instead, so the drill still works.
+ */
+async function fetchAudio(text: string, language: Language): Promise<string | null> {
   const res = await fetch("/api/tts", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, language }),
-  });
-  if (res.status === 429) throw new Error(RATE_LIMIT_MESSAGE);
-  if (!res.ok) throw new Error("The caller's voice could not be loaded. Please try again.");
+  }).catch(() => null);
+  if (res?.status === 429) throw new Error(RATE_LIMIT_MESSAGE);
+  if (!res?.ok) return null;
   return URL.createObjectURL(await res.blob());
 }
+
+const SPEECH_LANG: Record<Language, string> = { en: "en-IN", hi: "hi-IN", kn: "kn-IN" };
+
+/** Reads `text` with the browser's built-in voice. Resolves when it ends; `stop` cuts it short. */
+function speakWithBrowser(text: string, language: Language): { done: Promise<void>; stop: () => void } {
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!synth) return { done: Promise.resolve(), stop: () => {} };
+  let finish = () => {};
+  const done = new Promise<void>((resolve) => {
+    // Some browsers never fire "end"; give up after a generous reading time so the drill cannot hang.
+    const timer = setTimeout(resolve, Math.min(30_000, 2_000 + text.length * 90));
+    finish = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = SPEECH_LANG[language];
+  const voice = synth.getVoices().find((v) => v.lang.replace("_", "-").startsWith(SPEECH_LANG[language]));
+  if (voice) utterance.voice = voice;
+  utterance.onend = () => finish();
+  utterance.onerror = () => finish();
+  synth.cancel();
+  synth.speak(utterance);
+  return {
+    done,
+    stop: () => {
+      synth.cancel();
+      finish();
+    },
+  };
+}
+
+const OFFLINE_NOTE =
+  "The AI that writes fresh calls is offline right now, so this is a ready-made practice call in English.";
 
 /** Wall-clock milliseconds; a plain function so event handlers can time the call. */
 function nowMs(): number {
@@ -75,7 +114,7 @@ type JoinInfo = {
 };
 
 /** Starts fetching audio now; the returned promise is already "handled" so an unused one cannot crash. */
-function prefetch(text: string, language: Language): Promise<string> {
+function prefetch(text: string, language: Language): Promise<string | null> {
   const p = fetchAudio(text, language);
   p.catch(() => {});
   return p;
@@ -107,7 +146,9 @@ export function DrillRunner({ invite }: { invite?: string }) {
   const hangupRef = useRef<number | null>(null);
 
   const stopRef = useRef(false);
-  const playbackRef = useRef<{ audio: HTMLAudioElement; finish: () => void } | null>(null);
+  const playbackRef = useRef<{ stop: () => void; finish: () => void } | null>(null);
+  // The language the current drill is spoken in (English when a ready-made call stands in for the AI).
+  const drillLanguageRef = useRef<Language>("en");
   const choiceRef = useRef<((c: Choice | null) => void) | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const coachingRef = useRef<HTMLDivElement>(null);
@@ -141,7 +182,7 @@ export function DrillRunner({ invite }: { invite?: string }) {
   function playUrl(url: string): Promise<void> {
     return new Promise((resolve, reject) => {
       const audio = new Audio(url);
-      playbackRef.current = { audio, finish: resolve };
+      playbackRef.current = { stop: () => audio.pause(), finish: resolve };
       audio.onended = () => resolve();
       audio.onerror = () => reject(new Error("Audio playback failed. Check your volume and try again."));
       audio.play().catch(reject);
@@ -149,13 +190,19 @@ export function DrillRunner({ invite }: { invite?: string }) {
   }
 
   /** Shows `line` and plays its audio. Returns false if the drill was stopped. */
-  async function say(audioUrl: Promise<string>, line: Line): Promise<boolean> {
+  async function say(audioUrl: Promise<string | null>, line: Line): Promise<boolean> {
     const url = await audioUrl;
     if (stopRef.current) {
-      URL.revokeObjectURL(url);
+      if (url) URL.revokeObjectURL(url);
       return false;
     }
     setTranscript((t) => [...t, line]);
+    if (!url) {
+      const speech = speakWithBrowser(line.text, drillLanguageRef.current);
+      playbackRef.current = { stop: speech.stop, finish: speech.stop };
+      await speech.done;
+      return !stopRef.current;
+    }
     try {
       await playUrl(url);
     } finally {
@@ -183,7 +230,7 @@ export function DrillRunner({ invite }: { invite?: string }) {
     setChoices(null);
     choiceRef.current?.(null);
     choiceRef.current = null;
-    playbackRef.current?.audio.pause();
+    playbackRef.current?.stop();
     playbackRef.current?.finish();
   }
 
@@ -208,11 +255,13 @@ export function DrillRunner({ invite }: { invite?: string }) {
       });
       if (res.status === 429) throw new Error(RATE_LIMIT_MESSAGE);
       if (!res.ok) throw new Error("The practice call could not be prepared. Please try again.");
-      const scenario: Scenario = await res.json();
+      const { offline, ...scenario }: Scenario & { offline?: boolean } = await res.json();
       if (stopRef.current) return setPhase("done");
+      const lang: Language = offline ? "en" : language;
+      drillLanguageRef.current = lang;
 
       loaded = true;
-      setCompleted({ scenario, language });
+      setCompleted({ scenario, language: lang });
       setPhase("playing");
       drillIdRef.current = null;
       hangupRef.current = null;
@@ -226,8 +275,9 @@ export function DrillRunner({ invite }: { invite?: string }) {
       }
 
       // The practice-call notice always plays first. Fetch the first caller line while it plays.
-      let nextCaller = prefetch(scenario.steps[0].caller, language);
-      if (!(await say(prefetch(scenario.disclosure, language), { kind: "notice", text: scenario.disclosure }))) {
+      if (offline) setTranscript([{ kind: "notice", text: OFFLINE_NOTE }]);
+      let nextCaller = prefetch(scenario.steps[0].caller, lang);
+      if (!(await say(prefetch(scenario.disclosure, lang), { kind: "notice", text: scenario.disclosure }))) {
         return finish(loaded, safeFlags);
       }
 
@@ -258,8 +308,8 @@ export function DrillRunner({ invite }: { invite?: string }) {
         setTranscript((t) => [...t, { kind: "user", text: choice.text }]);
 
         const hasNext = !choice.safe && i + 1 < scenario.steps.length;
-        if (hasNext) nextCaller = prefetch(scenario.steps[i + 1].caller, language);
-        if (!(await say(prefetch(choice.reaction, language), { kind: "caller", text: choice.reaction }))) break;
+        if (hasNext) nextCaller = prefetch(scenario.steps[i + 1].caller, lang);
+        if (!(await say(prefetch(choice.reaction, lang), { kind: "caller", text: choice.reaction }))) break;
         if (!hasNext) break; // a safe reply (or the last step) ends the call
       }
     } catch (e) {

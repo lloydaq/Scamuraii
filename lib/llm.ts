@@ -1,6 +1,33 @@
-const BASE_URL = "https://openrouter.ai/api/v1";
-
 type Opts = { maxTokens?: number; fastest?: boolean; noThinking?: boolean };
+
+/**
+ * Which AI service writes scripts and talk turns. Both speak the same OpenAI-style chat API.
+ * - `openrouter` (default): `OPENROUTER_API_KEY`, model `OPENROUTER_MODEL` (default Claude Haiku 5.5).
+ * - `gemini`: Google AI Studio's free tier, `GEMINI_API_KEY`, model `GEMINI_MODEL`.
+ * Set `AI_PROVIDER` to switch. The ForgeX OpenRouter key stopped working on 6 December 2026.
+ */
+type Provider = { name: string; baseUrl: string; key: string | undefined; model: string; openrouter: boolean };
+
+const clean = (v: string | undefined) => v?.trim().replace(/^["']|["']$/g, "") || undefined;
+
+function provider(): Provider {
+  if (clean(process.env.AI_PROVIDER)?.toLowerCase() === "gemini") {
+    return {
+      name: "Gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      key: clean(process.env.GEMINI_API_KEY),
+      model: clean(process.env.GEMINI_MODEL) || "gemini-3.8-flash",
+      openrouter: false,
+    };
+  }
+  return {
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    key: clean(process.env.OPENROUTER_API_KEY),
+    model: clean(process.env.OPENROUTER_MODEL) || "anthropic/claude-haiku-5.5",
+    openrouter: true,
+  };
+}
 
 // The AI service occasionally stalls a request for a minute or more; give up early and let the caller retry.
 const WHOLE_REPLY_MS = 45_000; // scripts and reports
@@ -12,28 +39,29 @@ const FIRST_WORDS_MS = 8_000; // conversation turns: the first words normally ar
  * hidden thinking step, which cost about 1 to 1.5 s before the first word of each conversation turn.
  */
 async function request(system: string, user: string, opts: Opts, stream: boolean, signal: AbortSignal): Promise<Response> {
-  const key = process.env.OPENROUTER_API_KEY?.trim().replace(/^["']|["']$/g, "");
-  if (!key) throw new Error("OPENROUTER_API_KEY is not set");
+  const p = provider();
+  if (!p.key) throw new Error(`No API key set for ${p.name}`);
 
-  const res = await fetch(`${BASE_URL}/chat/completions`, {
+  const res = await fetch(`${p.baseUrl}/chat/completions`, {
     method: "POST",
     signal,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.OPENROUTER_MODEL || "anthropic/claude-haiku-5.5",
+      model: p.model,
       response_format: { type: "json_object" },
       temperature: 0.8,
       ...(stream ? { stream: true } : {}),
       ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
-      ...(opts.fastest ? { provider: { sort: "latency" } } : {}),
-      ...(opts.noThinking ? { reasoning: { enabled: false } } : {}),
+      // Routing and thinking switches are OpenRouter's own fields; other services reject them.
+      ...(p.openrouter && opts.fastest ? { provider: { sort: "latency" } } : {}),
+      ...(p.openrouter && opts.noThinking ? { reasoning: { enabled: false } } : {}),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
       ],
     }),
   });
-  if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) throw new Error(`${p.name} ${res.status}: ${(await res.text()).slice(0, 300)}`);
   return res;
 }
 
@@ -69,7 +97,7 @@ export async function chatJsonStream(
 }
 
 async function readStream(res: Response, onFirstWords: () => void, onText: (soFar: string) => void): Promise<unknown> {
-  if (!res.body) throw new Error("OpenRouter returned no stream");
+  if (!res.body) throw new Error("The AI service returned no stream");
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let pending = "";
@@ -81,7 +109,7 @@ async function readStream(res: Response, onFirstWords: () => void, onText: (soFa
     const lines = pending.split("\n");
     pending = lines.pop() ?? "";
     for (const line of lines) {
-      if (!line.startsWith("data: ") || line === "data: [DONE]") continue; // ": OPENROUTER PROCESSING" keep-alives too
+      if (!line.startsWith("data: ") || line.trim() === "data: [DONE]") continue; // ": OPENROUTER PROCESSING" keep-alives too
       const piece = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
       if (typeof piece === "string" && piece) {
         if (!content) onFirstWords();

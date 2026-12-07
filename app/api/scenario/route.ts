@@ -8,6 +8,7 @@ import {
   type ScamType,
 } from "@/lib/scenario";
 import { rateLimit } from "@/lib/rate-limit";
+import { readyScenario } from "@/lib/ready-scenarios";
 
 export async function POST(request: Request) {
   const limited = rateLimit(request, "scenario", 20);
@@ -36,7 +37,9 @@ export async function POST(request: Request) {
       await generateScenario(scamType as ScamType, language as Language, difficulty as Difficulty),
     );
   } catch (e) {
+    // The AI service is down or its key has run out: play a ready-made English call so the drill still works.
+    // `offline` tells the page the script is English whatever language was asked for.
     console.error(e);
-    return Response.json({ error: "Could not generate scenario" }, { status: 502 });
+    return Response.json({ ...readyScenario(scamType as ScamType), offline: true });
   }
 }

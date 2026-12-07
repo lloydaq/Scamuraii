@@ -57,8 +57,11 @@ Set these in `.env.local`. It is gitignored: never commit it and never share the
 
 | Variable | Purpose |
 | --- | --- |
+| `AI_PROVIDER` | Optional. `openrouter` (default) or `gemini` (Google AI Studio's free tier) |
 | `OPENROUTER_API_KEY` | OpenRouter key used to generate scenarios |
 | `OPENROUTER_MODEL` | Model id, default `anthropic/claude-haiku-5.5` |
+| `GEMINI_API_KEY` | Google AI Studio key, used when `AI_PROVIDER=gemini` |
+| `GEMINI_MODEL` | Optional. Gemini model id, default `gemini-3.8-flash` |
 | `HEYKOALA_API_KEY` | Hey Koala key, sent as the `X-API-Key` header |
 | `HEYKOALA_BASE_URL` | `https://worker.heykoala.ai` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL (for drill logging) |
@@ -66,6 +69,8 @@ Set these in `.env.local`. It is gitignored: never commit it and never share the
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase public key (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), used in the browser only to log in |
 | `TOOL_SECRET` | Any long random string. Signs the per-call credentials for the live voice webhook and tools |
 | `APP_URL` | Optional. The public address Hey Koala should call back, if it differs from the site's own address |
+
+If the AI service fails (for example its key has run out), the tap-to-reply drill plays a ready-made English call instead (`lib/ready-scenarios.ts`), and if the voice service fails the caller is read with the browser's own voice. Talk mode, live calls and family features still need a working AI key.
 
 The tables are defined in `supabase/schema.sql`; run it in the Supabase SQL editor to create them. Without the Supabase variables, solo practice calls still work and logging is skipped, but family features need them.
 
