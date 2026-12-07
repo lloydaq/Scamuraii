@@ -168,6 +168,12 @@ Demo is 6 December (20 minutes): sign up a parent, a judge takes the drill, slip
 - [x] For the demo: `TOOL_SECRET` and `ZESPAN_API_KEY` moved from Production to Preview on Vercel (values kept), and production redeployed, so calls use the working browser talk mode.
 - [ ] To retry live calls: merge `fix/live-call-connect-timeout` (45 s connect timeout) and `chore/live-call-timing` (logs each start-up step), move `TOOL_SECRET` back to Production, redeploy, make one call and read the timings. If the agent still never speaks, the next suspect is `temperature` in the Bedrock `llm_config` (Hey Koala lists only `model` as an accepted Bedrock field).
 
+## Phase W: After ForgeX, keep the public site working (7 December 2026)
+- [x] Finding: the ForgeX OpenRouter key expired on 6 December 2026, 11:59 PM IST. Every script, talk turn and report now fails with "OpenRouter 401: API key expired"; the public tap drill showed "The practice call could not be prepared".
+- [x] `lib/llm.ts` can use Google AI Studio's free tier (`AI_PROVIDER=gemini`, `GEMINI_API_KEY`) as well as OpenRouter.
+- [x] When the AI fails, `/api/scenario` plays a ready-made English call (`lib/ready-scenarios.ts`, one per scam type) and the page says so; when Hey Koala voice fails, the tap drill reads the caller with the browser's own voice.
+- [ ] Put a working AI key on Vercel Production (own OpenRouter key, or a free Gemini key with `AI_PROVIDER=gemini`), then redeploy. Check whether the Hey Koala key still works after the event.
+
 ## Phase E: Deployment, hardening and demo
 - [x] Vercel project, env vars, rate limit (20 scenarios, 200 voice, 40 log per 10 minutes per client, best effort in memory per instance).
 - [ ] Redeploy each phase and re-run the smoke test on the live URL; test on a phone.
